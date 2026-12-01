@@ -231,9 +231,26 @@ describe('macOS packaging policy', () => {
     expect(workflow).toContain('package:linux:x64');
     expect(workflow).toContain('package:linux:arm64');
     expect(workflow).toContain('TW_RELEASE_CANDIDATE_FAILED');
+    expect(workflow).toContain('unshare -Ur true');
+    expect(workflow).toContain('kernel.apparmor_restrict_unprivileged_userns=0');
+    expect(workflow).not.toContain('--no-sandbox');
     expect(workflow).not.toContain('gh release upload');
     expect(workflow).not.toContain('softprops/action-gh-release');
     expect(workflow).not.toContain('contents: write');
+  });
+
+  it('pre-checks Linux CI user namespaces without disabling the AppImage sandbox', () => {
+    // Given
+    const smokeWorkflow = readProjectFile('.github/workflows/linux-build-smoke.yml');
+    const builderConfig = readProjectFile('electron-builder.yml');
+    const verifier = readProjectFile('src/desktop/packaging/verifyLinuxAppImage.ts');
+
+    // Then
+    expect(smokeWorkflow).toContain('unshare -Ur true');
+    expect(smokeWorkflow).toContain('kernel.apparmor_restrict_unprivileged_userns=0');
+    expect(smokeWorkflow).not.toContain('--no-sandbox');
+    expect(builderConfig).not.toContain('--no-sandbox');
+    expect(verifier).not.toContain('--no-sandbox');
   });
 
   it('sets the package release version to 0.1.4', () => {

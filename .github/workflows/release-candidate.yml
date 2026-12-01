@@ -79,6 +79,28 @@ jobs:
           node-version: '24.22.1'
       - run: corepack enable
       - run: corepack pnpm install --frozen-lockfile
+      - name: Pre-check Linux CI sandbox prerequisites
+        run: |
+          if ! command -v xvfb-run >/dev/null 2>&1; then
+            echo TW_CI_XVFB_MISSING >&2
+            exit 1
+          fi
+          echo TW_CI_XVFB_OK
+          if unshare -Ur true 2>/dev/null; then
+            echo TW_CI_USERNS_OK
+          else
+            echo TW_CI_USERNS_RESTRICTED
+            if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = "1" ]; then
+              echo TW_CI_APPARMOR_USERNS_RESTRICTED
+              sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null
+            fi
+            if unshare -Ur true 2>/dev/null; then
+              echo TW_CI_USERNS_ENABLED_FOR_CI
+            else
+              echo TW_CI_USERNS_UNAVAILABLE >&2
+              exit 1
+            fi
+          fi
       - name: Build and verify Linux AppImage artifact
         env:
           TOKENWATCH_DB_PATH: /tmp/tokenwatch-release-candidate.db
