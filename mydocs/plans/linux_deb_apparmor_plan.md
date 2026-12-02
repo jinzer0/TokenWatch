@@ -3,7 +3,7 @@
 - 기준 계획: `mydocs/plans/linux_deb_apparmor_plan.md`
 - 요청/범위: PR #32(`publish/release-verification-repair`) 후속으로 (1) `README.md`에 Ubuntu 24.04+ Linux 설치·AppImage 호환성 안내 추가, (2) `electron-builder.yml`·`package.json`·CI/release workflow에 `.deb`(x64/arm64) + 전용 AppArmor 프로필 패키징 및 Ubuntu 24.04 기본 보안 정책 그대로의 sandboxed smoke test 검증 추가.
 - GitHub Issue / 마일스톤: 해당 없음 (PR #32 기존 context 연계)
-- 상태: in-progress
+- 상태: verified
 
 ## 목적
 
@@ -92,4 +92,9 @@
 
 ## 체크포인트와 공개
 
-- Stage 1, Stage 2 완료 및 로컬 검증 통과 후 task-owned 파일만 정확히 stage해 커밋·푸시하고, PR #32 CI 실환경 검증 결과를 본 계획과 최종 응답에 기록한다.
+- **Stage 1 완료** (`45a7a22`): `README.md`에 macOS DMG, Linux `.deb`(Ubuntu 24.04+ 권장), AppImage 제약(`AppArmor userns`, `libfuse2t64` / `APPIMAGE_EXTRACT_AND_RUN=1`, `--no-sandbox` 비권장) 반영 및 Prettier 검증 통과.
+- **Stage 2 완료** (`e12d0a6`, `e580641`, `dbb6569`):
+  - `electron-builder.yml`에 `linux.target: [AppImage, deb]`, `linux.icon: build/icons`, `linux.maintainer` 추가 (`build/icons/512x512.png` 추가로 pnpm patch 경로의 `=` 문자로 인한 `fpm` 파싱 오류 해결).
+  - `src/desktop/packaging/verifyLinuxDeb.ts` 및 `tests/desktop/verifyLinuxDeb.test.ts` 구현, 로컬 `test:desktop`(20개 파일 230개 테스트), `typecheck`, `lint`, `prettier` 전 항목 통과.
+  - GitHub Actions Run `46832613077`(커밋 `dbb6569`)에서 x64(`ubuntu-24.04`) 및 ARM64(`ubuntu-24.04-arm`) 모두 기본 AppArmor 제한(`TW_CI_DEFAULT_APPARMOR_USERNS_RESTRICTED`) 유지 상태로 `.deb` 설치·AppArmor 프로필 로드·sandbox 실행(`TW_LINUX_DEB_OK`)·제거(`TW_DEB_CLEANUP_OK`) 통과, 이어 AppImage(`TW_LINUX_OK`) 및 macOS x64/ARM64 검증 모두 통과.
+- Merge/Release/Tag 변경은 수행하지 않고 사용자 확인 대기 상태를 유지한다.
