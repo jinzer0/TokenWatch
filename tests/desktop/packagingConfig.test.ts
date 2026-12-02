@@ -97,8 +97,13 @@ describe('macOS packaging policy', () => {
 
     // Then
     expect(linuxConfig).toContain('    - target: AppImage');
+    expect(linuxConfig).toContain('    - target: deb');
+    expect(linuxConfig).toMatch(/^ {2}maintainer: .+$/m);
     expect(packageJson.scripts['verify:linux-appimage']).toContain(
       'src/desktop/packaging/verifyLinuxAppImage.ts'
+    );
+    expect(packageJson.scripts['verify:linux-deb']).toContain(
+      'src/desktop/packaging/verifyLinuxDeb.ts'
     );
     expect(packageJson.scripts['package:linux:x64']).toContain(
       'electron-builder --linux AppImage --x64 --publish never'
@@ -114,6 +119,18 @@ describe('macOS packaging policy', () => {
     );
     expect(packageJson.scripts['package:linux:arm64']).toContain(
       'verify:linux-appimage -- --artifact release/TokenWatch-0.1.4-arm64.AppImage --checksum release/TokenWatch-0.1.4-arm64.AppImage.sha256'
+    );
+    expect(packageJson.scripts['package:linux:deb:x64']).toContain(
+      'electron-builder --linux deb --x64 --publish never'
+    );
+    expect(packageJson.scripts['package:linux:deb:x64']).toContain(
+      'checksum:sha256 -- release/TokenWatch-0.1.4-amd64.deb'
+    );
+    expect(packageJson.scripts['package:linux:deb:arm64']).toContain(
+      'electron-builder --linux deb --arm64 --publish never'
+    );
+    expect(packageJson.scripts['package:linux:deb:arm64']).toContain(
+      'checksum:sha256 -- release/TokenWatch-0.1.4-arm64.deb'
     );
   });
 
@@ -243,14 +260,17 @@ describe('macOS packaging policy', () => {
     // Given
     const smokeWorkflow = readProjectFile('.github/workflows/linux-build-smoke.yml');
     const builderConfig = readProjectFile('electron-builder.yml');
-    const verifier = readProjectFile('src/desktop/packaging/verifyLinuxAppImage.ts');
+    const appImageVerifier = readProjectFile('src/desktop/packaging/verifyLinuxAppImage.ts');
+    const debVerifier = readProjectFile('src/desktop/packaging/verifyLinuxDeb.ts');
 
     // Then
     expect(smokeWorkflow).toContain('unshare -Ur true');
     expect(smokeWorkflow).toContain('kernel.apparmor_restrict_unprivileged_userns=0');
+    expect(smokeWorkflow).toContain('verify:linux-deb');
     expect(smokeWorkflow).not.toContain('--no-sandbox');
     expect(builderConfig).not.toContain('--no-sandbox');
-    expect(verifier).not.toContain('--no-sandbox');
+    expect(appImageVerifier).not.toContain('--no-sandbox');
+    expect(debVerifier).not.toContain('--no-sandbox');
   });
 
   it('sets the package release version to 0.1.4', () => {
