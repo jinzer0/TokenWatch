@@ -115,33 +115,107 @@ describe('Linux AppImage verifier', () => {
   });
 
   it.each([
-    ['missing artifact', { exists: false }],
-    ['non-executable artifact', { executable: false }]
-  ])('fails before launch for %s', (_name, options) => {
+    ['missing artifact', { exists: false }, 'TW_LINUX_FAILED_MISSING_ARTIFACT'],
+    ['non-executable artifact', { executable: false }, 'TW_LINUX_FAILED_NOT_EXECUTABLE']
+  ] as const)(
+    'fails before launch for %s with a privacy-safe diagnostic code',
+    (_name, options, expectedCode) => {
+      // Given
+      const runner = createRunner(options);
+      const fixture = createAppImageFixture();
+
+      // When
+      const result = runVerifier(['--artifact', fixture.artifactPath], runner);
+
+      // Then
+      try {
+        expect(result).toEqual({ code: expectedCode, output: [expectedCode] });
+        expect(runner.calls).toHaveLength(0);
+      } finally {
+        fixture.cleanup();
+      }
+    }
+  );
+
+  it('rejects invalid CLI arguments before launch', () => {
     // Given
-    const runner = createRunner(options);
-    const fixture = createAppImageFixture();
+    const runner = createRunner();
 
     // When
-    const result = runVerifier(['--artifact', fixture.artifactPath], runner);
+    const result = runVerifier(['--bad-flag'], runner);
 
     // Then
-    try {
-      expect(result).toEqual({ code: 'TW_LINUX_FAILED', output: ['TW_LINUX_FAILED'] });
-      expect(runner.calls).toHaveLength(0);
-    } finally {
-      fixture.cleanup();
-    }
+    expect(result).toEqual({
+      code: 'TW_LINUX_FAILED_INVALID_ARGS',
+      output: ['TW_LINUX_FAILED_INVALID_ARGS']
+    });
+    expect(runner.calls).toHaveLength(0);
   });
 
   it.each([
-    ['bad stdout', { status: 0, stdout: 'extra\n', stderr: marker }],
-    ['bad stderr', { status: 0, stdout: marker, stderr: 'extra\n' }],
-    ['privacy sentinel', { status: 0, stdout: marker, stderr: 'native module error\n' }],
-    ['non-timeout failure', { status: 1, stdout: marker, stderr: marker }]
-  ] satisfies Array<[string, LinuxVerifierCommandResult]>)(
-    'fails generically for %s',
-    (_name, result) => {
+    [
+      'bad stdout',
+      { status: 0, stdout: 'extra\n', stderr: marker },
+      'TW_LINUX_FAILED_MISSING_MARKER'
+    ],
+    [
+      'bad stderr',
+      { status: 0, stdout: marker, stderr: 'extra\n' },
+      'TW_LINUX_FAILED_MISSING_MARKER'
+    ],
+    [
+      'native module error',
+      { status: 0, stdout: marker, stderr: 'native module error\n' },
+      'TW_LINUX_FAILED_NATIVE_MODULE'
+    ],
+    [
+      'privacy sentinel',
+      { status: 0, stdout: marker, stderr: 'api_key leaked\n' },
+      'TW_LINUX_FAILED_PRIVACY_VIOLATION'
+    ],
+    [
+      'sandbox failure output',
+      {
+        status: null,
+        signal: 'SIGTRAP',
+        stdout: '',
+        stderr: 'FATAL:setuid_sandbox_host.cc: The SUID sandbox helper binary was found\n'
+      },
+      'TW_LINUX_FAILED_SANDBOX'
+    ],
+    [
+      'sandbox SIGTRAP without output',
+      { status: null, signal: 'SIGTRAP', stdout: '', stderr: '' },
+      'TW_LINUX_FAILED_SANDBOX'
+    ],
+    [
+      'fuse failure',
+      { status: 127, stdout: '', stderr: 'dlopen(): error loading libfuse.so.2\n' },
+      'TW_LINUX_FAILED_FUSE'
+    ],
+    [
+      'display failure',
+      { status: 1, stdout: '', stderr: 'Missing X server or $DISPLAY\n' },
+      'TW_LINUX_FAILED_DISPLAY'
+    ],
+    [
+      'timeout without marker',
+      { status: null, signal: 'SIGTERM', timedOut: true, stdout: '', stderr: '' },
+      'TW_LINUX_FAILED_TIMEOUT'
+    ],
+    [
+      'non-timeout failure',
+      { status: 1, stdout: marker, stderr: marker },
+      'TW_LINUX_FAILED_PROCESS_EXIT'
+    ],
+    [
+      'spawn error',
+      { status: null, spawnError: true, stdout: '', stderr: '' },
+      'TW_LINUX_FAILED_PROCESS_EXIT'
+    ]
+  ] satisfies Array<[string, LinuxVerifierCommandResult, string]>)(
+    'distinguishes failure cause for %s without leaking raw output',
+    (_name, result, expectedCode) => {
       // Given
       const runner = createRunner({ result });
       const fixture = createAppImageFixture();
@@ -151,7 +225,7 @@ describe('Linux AppImage verifier', () => {
 
       // Then
       try {
-        expect(verifierResult).toEqual({ code: 'TW_LINUX_FAILED', output: ['TW_LINUX_FAILED'] });
+        expect(verifierResult).toEqual({ code: expectedCode, output: [expectedCode] });
       } finally {
         fixture.cleanup();
       }
@@ -171,7 +245,10 @@ describe('Linux AppImage verifier', () => {
 
     // Then
     try {
-      expect(result).toEqual({ code: 'TW_LINUX_FAILED', output: ['TW_LINUX_FAILED'] });
+      expect(result).toEqual({
+        code: 'TW_LINUX_FAILED_INVALID_APPIMAGE',
+        output: ['TW_LINUX_FAILED_INVALID_APPIMAGE']
+      });
       expect(runner.calls).toHaveLength(0);
     } finally {
       rmSync(directory, { force: true, recursive: true });
@@ -192,14 +269,17 @@ describe('Linux AppImage verifier', () => {
 
     // Then
     try {
-      expect(result).toEqual({ code: 'TW_LINUX_FAILED', output: ['TW_LINUX_FAILED'] });
+      expect(result).toEqual({
+        code: 'TW_LINUX_FAILED_CHECKSUM_MISMATCH',
+        output: ['TW_LINUX_FAILED_CHECKSUM_MISMATCH']
+      });
       expect(runner.calls).toHaveLength(0);
     } finally {
       fixture.cleanup();
     }
   });
 
-  it('emits only the generic failure code through the process boundary', () => {
+  it('emits only the privacy-safe failure code through the process boundary', () => {
     // When
     const result = spawnSync(
       join(process.cwd(), 'node_modules/.bin/tsx'),
@@ -214,6 +294,6 @@ describe('Linux AppImage verifier', () => {
     // Then
     expect(result.status).toBe(1);
     expect(result.stdout).toBe('');
-    expect(result.stderr).toBe('TW_LINUX_FAILED\n');
+    expect(result.stderr).toBe('TW_LINUX_FAILED_MISSING_ARTIFACT\n');
   });
 });

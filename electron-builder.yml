@@ -24,4 +24,13 @@ mac:
 linux:
   target:
     - target: AppImage
+    - target: deb
+  icon: build/icons
   category: Utility
+  maintainer: 'TokenWatch Maintainers <maintainers@tokenwatch.dev>'
+appImage:
+  executableArgs: []
+deb:
+  executableArgs: []
+toolsets:
+  appimage: '1.0.3'

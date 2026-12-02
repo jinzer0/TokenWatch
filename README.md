@@ -32,11 +32,26 @@ GUI 앱에 임의 prefix를 지정할 때는 로컬 터미널에서 `launchctl s
 
 ## 설치
 
-현재 설정된 데스크톱 릴리스는 macOS DMG만 만듭니다.
+### macOS (DMG)
 
-1. [Releases](https://github.com/jinzer0/TokenWatch/releases)에서 최신 DMG를 다운로드합니다.
+1. [Releases](https://github.com/jinzer0/TokenWatch/releases)에서 최신 DMG(`TokenWatch-<version>-<arch>.dmg`)를 다운로드합니다.
 2. DMG를 엽니다.
 3. `TokenWatch`를 `Applications`로 옮깁니다.
+
+### Linux (`.deb` 권장, AppImage 지원)
+
+- **Ubuntu 24.04+ / Debian 계열 (권장: `.deb`)**:
+  - `TokenWatch-<version>-amd64.deb` 또는 `TokenWatch-<version>-arm64.deb`를 다운로드해 설치합니다.
+  - `.deb` 패키지는 설치 시 TokenWatch 전용 AppArmor 프로필(`/etc/apparmor.d/tokenwatch`)을 함께 등록하므로, Ubuntu 24.04+ 기본 보안 정책(`kernel.apparmor_restrict_unprivileged_userns=1`)을 유지한 채 Chromium 샌드박스가 활성화된 상태로 바로 실행됩니다.
+
+  ```bash
+  sudo apt-get install ./TokenWatch-<version>-amd64.deb
+  ```
+
+- **AppImage (`TokenWatch-<version>-x86_64.AppImage`, `TokenWatch-<version>-arm64.AppImage`)**:
+  - TokenWatch AppImage는 보안을 위해 `--no-sandbox`를 자동으로 추가하지 않으며, 샌드박스를 사용할 수 없는 환경에서는 fail-closed로 종료합니다.
+  - **Ubuntu 24.04+ 기본 보안 정책 환경**에서 AppImage를 직접 실행하려면 `--no-sandbox` 우회 대신 AppImage를 고정 경로에 두고 해당 실행 파일에 한정한 AppArmor `userns` 프로필을 등록하거나, 위의 `.deb` 패키지를 사용하세요.
+  - Ubuntu 24.04 기본 환경에는 FUSE2가 미설치되어 있으므로, AppImage를 직접 실행하려면 `libfuse2t64`를 설치하거나 `APPIMAGE_EXTRACT_AND_RUN=1 ./TokenWatch-<version>-<arch>.AppImage`로 실행해야 합니다.
 
 ## 빠른 시작
 

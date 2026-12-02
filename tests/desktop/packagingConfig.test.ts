@@ -97,23 +97,40 @@ describe('macOS packaging policy', () => {
 
     // Then
     expect(linuxConfig).toContain('    - target: AppImage');
+    expect(linuxConfig).toContain('    - target: deb');
+    expect(linuxConfig).toMatch(/^ {2}maintainer: .+$/m);
     expect(packageJson.scripts['verify:linux-appimage']).toContain(
       'src/desktop/packaging/verifyLinuxAppImage.ts'
+    );
+    expect(packageJson.scripts['verify:linux-deb']).toContain(
+      'src/desktop/packaging/verifyLinuxDeb.ts'
     );
     expect(packageJson.scripts['package:linux:x64']).toContain(
       'electron-builder --linux AppImage --x64 --publish never'
     );
     expect(packageJson.scripts['package:linux:x64']).toContain(
-      'checksum:sha256 -- release/TokenWatch-0.1.3-x86_64.AppImage'
+      'checksum:sha256 -- release/TokenWatch-0.1.4-x86_64.AppImage'
     );
     expect(packageJson.scripts['package:linux:x64']).toContain(
-      'verify:linux-appimage -- --artifact release/TokenWatch-0.1.3-x86_64.AppImage --checksum release/TokenWatch-0.1.3-x86_64.AppImage.sha256'
+      'verify:linux-appimage -- --artifact release/TokenWatch-0.1.4-x86_64.AppImage --checksum release/TokenWatch-0.1.4-x86_64.AppImage.sha256'
     );
     expect(packageJson.scripts['package:linux:arm64']).toContain(
       'electron-builder --linux AppImage --arm64 --publish never'
     );
     expect(packageJson.scripts['package:linux:arm64']).toContain(
-      'verify:linux-appimage -- --artifact release/TokenWatch-0.1.3-arm64.AppImage --checksum release/TokenWatch-0.1.3-arm64.AppImage.sha256'
+      'verify:linux-appimage -- --artifact release/TokenWatch-0.1.4-arm64.AppImage --checksum release/TokenWatch-0.1.4-arm64.AppImage.sha256'
+    );
+    expect(packageJson.scripts['package:linux:deb:x64']).toContain(
+      'electron-builder --linux deb --x64 --publish never'
+    );
+    expect(packageJson.scripts['package:linux:deb:x64']).toContain(
+      'checksum:sha256 -- release/TokenWatch-0.1.4-amd64.deb'
+    );
+    expect(packageJson.scripts['package:linux:deb:arm64']).toContain(
+      'electron-builder --linux deb --arm64 --publish never'
+    );
+    expect(packageJson.scripts['package:linux:deb:arm64']).toContain(
+      'checksum:sha256 -- release/TokenWatch-0.1.4-arm64.deb'
     );
   });
 
@@ -155,7 +172,7 @@ describe('macOS packaging policy', () => {
     expect(smokeIndex).toBeGreaterThan(verificationIndex);
     expect(packageMacX64Script).toContain('--finalize --app release/mac/TokenWatch.app');
     expect(packageMacX64Script).toContain(
-      'verify:mac-dmg-smoke -- --dmg release/TokenWatch-0.1.3-x64.dmg --app-name TokenWatch'
+      'verify:mac-dmg-smoke -- --dmg release/TokenWatch-0.1.4-x64.dmg --app-name TokenWatch'
     );
   });
 
@@ -231,20 +248,40 @@ describe('macOS packaging policy', () => {
     expect(workflow).toContain('package:linux:x64');
     expect(workflow).toContain('package:linux:arm64');
     expect(workflow).toContain('TW_RELEASE_CANDIDATE_FAILED');
+    expect(workflow).toContain('unshare -Ur true');
+    expect(workflow).toContain('kernel.apparmor_restrict_unprivileged_userns=0');
+    expect(workflow).not.toContain('--no-sandbox');
     expect(workflow).not.toContain('gh release upload');
     expect(workflow).not.toContain('softprops/action-gh-release');
     expect(workflow).not.toContain('contents: write');
   });
 
-  it('sets the package release version to 0.1.3', () => {
+  it('pre-checks Linux CI user namespaces without disabling the AppImage sandbox', () => {
+    // Given
+    const smokeWorkflow = readProjectFile('.github/workflows/linux-build-smoke.yml');
+    const builderConfig = readProjectFile('electron-builder.yml');
+    const appImageVerifier = readProjectFile('src/desktop/packaging/verifyLinuxAppImage.ts');
+    const debVerifier = readProjectFile('src/desktop/packaging/verifyLinuxDeb.ts');
+
+    // Then
+    expect(smokeWorkflow).toContain('unshare -Ur true');
+    expect(smokeWorkflow).toContain('kernel.apparmor_restrict_unprivileged_userns=0');
+    expect(smokeWorkflow).toContain('verify:linux-deb');
+    expect(smokeWorkflow).not.toContain('--no-sandbox');
+    expect(builderConfig).not.toContain('--no-sandbox');
+    expect(appImageVerifier).not.toContain('--no-sandbox');
+    expect(debVerifier).not.toContain('--no-sandbox');
+  });
+
+  it('sets the package release version to 0.1.4', () => {
     // When
     const packageVersion = readProjectFile('package.json').match(/"version": "([^"]+)"/)?.[1] ?? '';
 
     // Then
-    expect(packageVersion).toBe('0.1.3');
+    expect(packageVersion).toBe('0.1.4');
   });
 
-  it('sets the application release version to 0.1.3', () => {
+  it('sets the application release version to 0.1.4', () => {
     // Given
     const constants = readProjectFile('src/app/constants.ts');
 
@@ -252,7 +289,7 @@ describe('macOS packaging policy', () => {
     const applicationVersion = constants.match(/APP_VERSION = '([^']+)'/)?.[1] ?? '';
 
     // Then
-    expect(applicationVersion).toBe('0.1.3');
+    expect(applicationVersion).toBe('0.1.4');
   });
 
   it('uses identical allow-jit-only application and inherited entitlements', () => {
