@@ -66,10 +66,14 @@ jobs:
             runner: ubuntu-latest
             script: package:linux:x64
             artifact: release/TokenWatch-0.1.4-x86_64.AppImage
+            deb_script: package:linux:deb:x64
+            deb_artifact: release/TokenWatch-0.1.4-amd64.deb
           - arch: arm64
             runner: ubuntu-24.04-arm
             script: package:linux:arm64
             artifact: release/TokenWatch-0.1.4-arm64.AppImage
+            deb_script: package:linux:deb:arm64
+            deb_artifact: release/TokenWatch-0.1.4-arm64.deb
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -79,6 +83,22 @@ jobs:
           node-version: '24.22.1'
       - run: corepack enable
       - run: corepack pnpm install --frozen-lockfile
+      - name: Build and verify Linux deb artifact under default Ubuntu AppArmor policy
+        env:
+          TOKENWATCH_DB_PATH: /tmp/tokenwatch-release-candidate-deb.db
+          TOKENWATCH_DESKTOP_SMOKE_MARKER_PATH: /tmp/tokenwatch-linux-deb-smoke-marker.log
+        run: |
+          corepack pnpm ${{ matrix.deb_script }}
+          sudo apt-get update -qq >/dev/null 2>&1
+          sudo apt-get install -y "./${{ matrix.deb_artifact }}" >/dev/null 2>&1 || { echo TW_DEB_INSTALL_FAILED >&2; exit 1; }
+          if output="$(xvfb-run --auto-servernum corepack pnpm verify:linux-deb -- --artifact "${{ matrix.deb_artifact }}" --checksum "${{ matrix.deb_artifact }}.sha256" 2>&1)"; then
+            printf '%s\n' "$output" | grep -E '^TW_LINUX_DEB_[A-Z0-9_]+$' || echo TW_LINUX_DEB_OK
+          else
+            printf '%s\n' "$output" | grep -E '^TW_LINUX_DEB_[A-Z0-9_]+$' >&2 || echo TW_DEB_SMOKE_FAILED >&2
+            sudo apt-get remove -y tokenwatch >/dev/null 2>&1 || true
+            exit 1
+          fi
+          sudo apt-get remove -y tokenwatch >/dev/null 2>&1 || { echo TW_DEB_REMOVE_FAILED >&2; exit 1; }
       - name: Pre-check Linux CI sandbox prerequisites
         run: |
           if ! command -v xvfb-run >/dev/null 2>&1; then
@@ -113,6 +133,8 @@ jobs:
           path: |
             ${{ matrix.artifact }}
             ${{ matrix.artifact }}.sha256
+            ${{ matrix.deb_artifact }}
+            ${{ matrix.deb_artifact }}.sha256
           if-no-files-found: error
           retention-days: 14
 
