@@ -79,6 +79,46 @@ function serviceSafeDashboardFixture() {
 }
 
 describe('desktop dashboard service contract', () => {
+  it('matches daily cost and token buckets at a UTC date boundary in a different time zone', () => {
+    vi.stubEnv('TZ', 'Asia/Seoul');
+    const { usageEvents, service } = createDashboardService();
+    usageEvents.insertMany([
+      createTestEvent({
+        timestamp: '2026-06-07T23:10:00.000Z',
+        rawIdHash: 'before-utc-midnight',
+        estimatedCostUsd: 1,
+        totalTokens: 140
+      }),
+      createTestEvent({
+        timestamp: '2026-06-08T00:10:00.000Z',
+        rawIdHash: 'after-utc-midnight',
+        estimatedCostUsd: 2,
+        totalTokens: 240
+      })
+    ]);
+
+    const dashboard = service.buildDashboard();
+
+    expect(dashboard.usageSeries).toMatchObject([
+      {
+        key: '2026-06-07',
+        tokens: 140,
+        inputTokens: 100,
+        estimatedCostUsd: 1
+      },
+      {
+        key: '2026-06-08',
+        tokens: 240,
+        inputTokens: 100,
+        estimatedCostUsd: 2
+      }
+    ]);
+    expect(dashboard.costSeries).toMatchObject([
+      { key: '2026-06-07', estimatedCostUsd: 1 },
+      { key: '2026-06-08', estimatedCostUsd: 2 }
+    ]);
+  });
+
   it.each([
     ['historical', '2026-05-01', 100],
     ['narrow', '2026-10-06', 50],
@@ -108,7 +148,10 @@ describe('desktop dashboard service contract', () => {
       )
     );
     const dashboard = service.buildDashboard({
-      filters: desktopDashboardFiltersSchema.parse({ from: date, to: date }),
+      filters: desktopDashboardFiltersSchema.parse({
+        from: date,
+        to: date
+      }),
       budgetEvaluationDate: new Date('2026-10-06T12:00:00.000Z')
     });
 
@@ -174,7 +217,11 @@ describe('desktop dashboard service contract', () => {
       pricingDiagnostics: [],
       recentScanRuns: [],
       diagnosticsHub: {
-        database: { readiness: 'ready', eventCount: 0, scanRunCount: 0 },
+        database: {
+          readiness: 'ready',
+          eventCount: 0,
+          scanRunCount: 0
+        },
         latestScan: {
           status: 'none',
           startedAt: null,
@@ -382,7 +429,10 @@ describe('desktop dashboard service contract', () => {
         id: 'explicit-headless-beta',
         timestamp: '2026-05-01T02:00:00.000Z',
         workspaceLabel: 'batch-beta',
-        metadata: { parser: 'test', projectLabelSource: 'headless-input' },
+        metadata: {
+          parser: 'test',
+          projectLabelSource: 'headless-input'
+        },
         inputTokens: 15,
         outputTokens: 5,
         totalTokens: 20,
@@ -393,7 +443,10 @@ describe('desktop dashboard service contract', () => {
           id: 'explicit-hash-like-label',
           timestamp: '2026-05-01T02:30:00.000Z',
           workspaceLabel: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-          metadata: { parser: 'test', projectLabelSource: 'scan-option' },
+          metadata: {
+            parser: 'test',
+            projectLabelSource: 'scan-option'
+          },
           inputTokens: 8,
           outputTokens: 3,
           totalTokens: 11
@@ -538,7 +591,10 @@ describe('desktop dashboard service contract', () => {
       })
     ]);
 
-    const filters = desktopDashboardFiltersSchema.parse({ from: '2026-05-01', to: '2026-05-01' });
+    const filters = desktopDashboardFiltersSchema.parse({
+      from: '2026-05-01',
+      to: '2026-05-01'
+    });
     const dashboard = service.buildDashboard({ filters });
 
     expect(filters).toMatchObject({
@@ -608,11 +664,21 @@ describe('desktop dashboard service contract', () => {
       }
     ]);
 
-    const filters = desktopDashboardFiltersSchema.parse({ from: '2026-05-01', to: '2026-05-01' });
+    const filters = desktopDashboardFiltersSchema.parse({
+      from: '2026-05-01',
+      to: '2026-05-01'
+    });
     const dashboard = service.buildDashboard({ filters });
 
-    expect(dashboard.filters).toEqual({ from: '2026-05-01', to: '2026-05-01' });
-    expect(dashboard.totals).toMatchObject({ events: 3, tokens: 77, unknownCostEvents: 1 });
+    expect(dashboard.filters).toEqual({
+      from: '2026-05-01',
+      to: '2026-05-01'
+    });
+    expect(dashboard.totals).toMatchObject({
+      events: 3,
+      tokens: 77,
+      unknownCostEvents: 1
+    });
     expect(dashboard.dateRange).toEqual({
       start: '2026-05-01T00:00:00.000Z',
       end: '2026-05-01T23:59:59.999Z'
@@ -663,10 +729,16 @@ describe('desktop dashboard service contract', () => {
       })
     ]);
 
-    const filters = desktopDashboardFiltersSchema.parse({ from: '2026-05-03', to: '2026-05-03' });
+    const filters = desktopDashboardFiltersSchema.parse({
+      from: '2026-05-03',
+      to: '2026-05-03'
+    });
     const dashboard = service.buildDashboard({ filters });
 
-    expect(dashboard.filters).toEqual({ from: '2026-05-03', to: '2026-05-03' });
+    expect(dashboard.filters).toEqual({
+      from: '2026-05-03',
+      to: '2026-05-03'
+    });
     expect(dashboard.totals.events).toBe(0);
     expect(dashboard.totals.tokens).toBe(0);
     expect(dashboard.dateRange).toEqual({ start: null, end: null });
@@ -676,7 +748,10 @@ describe('desktop dashboard service contract', () => {
 
   it('rejects invalid desktop date filter ranges at the shared contract boundary', () => {
     expect(() =>
-      desktopDashboardFiltersSchema.parse({ from: '2026-05-02', to: '2026-05-01' })
+      desktopDashboardFiltersSchema.parse({
+        from: '2026-05-02',
+        to: '2026-05-01'
+      })
     ).toThrow();
     expect(() => desktopDashboardFiltersSchema.parse({ from: '2026-5-01' })).toThrow();
   });
@@ -728,7 +803,11 @@ describe('desktop dashboard service contract', () => {
   it('returns current-month budget diagnostics and filtered pricing diagnostics without network lookup', () => {
     const { budget, pricingModels, usageEvents, service } = createDashboardService();
     budget.setThreshold({ scopeKind: 'monthly_total', thresholdUsd: 0.5 });
-    budget.setThreshold({ scopeKind: 'sourceName', sourceName: 'lab-a100', thresholdUsd: 1 });
+    budget.setThreshold({
+      scopeKind: 'sourceName',
+      sourceName: 'lab-a100',
+      thresholdUsd: 1
+    });
     pricingModels.setLookupCache({
       cacheKey: 'lookup:openai:exact-diagnostic-model',
       provider: 'openai',
@@ -795,7 +874,10 @@ describe('desktop dashboard service contract', () => {
     ]);
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
-    const filters = desktopDashboardFiltersSchema.parse({ from: '2026-07-04', to: '2026-07-04' });
+    const filters = desktopDashboardFiltersSchema.parse({
+      from: '2026-07-04',
+      to: '2026-07-04'
+    });
     const dashboard = service.buildDashboard({
       budgetEvaluationDate: new Date(2026, 6, 7),
       filters

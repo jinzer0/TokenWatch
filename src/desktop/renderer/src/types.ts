@@ -19,6 +19,8 @@ export type DashboardLoadState = {
 export type Dashboard = NonNullable<DesktopDashboardSnapshot['dashboard']>;
 export type DashboardFilterInput = DesktopDashboardFilterInput;
 
+export type WorkspaceView = 'overview' | 'breakdowns' | 'daily';
+
 export type LineChartPoint = {
   readonly detail: string;
   readonly key: string;

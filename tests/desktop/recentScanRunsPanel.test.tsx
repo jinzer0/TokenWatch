@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/desktop/renderer/src/App.js';
@@ -62,6 +62,7 @@ describe('desktop recent scan runs panel', () => {
     });
 
     render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '일별 기록' }));
 
     const panel = await screen.findByLabelText('Recent scan runs panel');
     expect(textOf(panel)).toContain('Recent scan runs');
@@ -108,6 +109,7 @@ describe('desktop recent scan runs panel', () => {
     });
 
     const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '일별 기록' }));
 
     const panel = await screen.findByLabelText('Recent scan runs panel');
     expect(textOf(panel)).toContain('withheld label');
@@ -126,6 +128,7 @@ describe('desktop recent scan runs panel', () => {
     });
 
     render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '일별 기록' }));
 
     expect(textOf(await screen.findByLabelText('Recent scan runs panel'))).toContain(
       'No scan runs recorded yet'

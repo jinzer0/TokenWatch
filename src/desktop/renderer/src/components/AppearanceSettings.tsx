@@ -2,13 +2,13 @@ import type { ReactElement } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import type { DesktopTheme } from '../../../shared/appearanceContracts.js';
+import { type DesktopTheme, desktopThemes } from '../../../shared/appearanceContracts.js';
 
-const themes: readonly DesktopTheme[] = ['graphite', 'paper', 'slate'];
 const names: Record<DesktopTheme, string> = {
   graphite: 'Graphite',
   paper: 'Paper',
-  slate: 'Slate'
+  slate: 'Slate',
+  'amber-night': 'Amber Night'
 };
 type AppearanceStatus = 'loading' | 'default' | 'saved' | 'saving' | 'load-failed' | 'save-failed';
 const messages: Record<AppearanceStatus, string> = {
@@ -39,7 +39,9 @@ export const AppearanceSettings = (): ReactElement => {
         setTheme(settings.theme);
         setStatus(settings.status === 'unavailable' ? 'load-failed' : settings.status);
       } catch {
-        if (active.current && request === generation.current) setStatus('load-failed');
+        if (active.current && request === generation.current) {
+          setStatus('load-failed');
+        }
       }
     };
     void load();
@@ -103,7 +105,9 @@ export const AppearanceSettings = (): ReactElement => {
       if (!active.current || request !== generation.current) return;
       setStatus(settings.status === 'saved' ? 'saved' : 'save-failed');
     } catch {
-      if (active.current && request === generation.current) setStatus('save-failed');
+      if (active.current && request === generation.current) {
+        setStatus('save-failed');
+      }
     }
   };
 
@@ -131,7 +135,7 @@ export const AppearanceSettings = (): ReactElement => {
               >
                 <h2 id="appearance-title">화면 설정</h2>
                 <div className="theme-choices" role="radiogroup" aria-label="테마">
-                  {themes.map((choice, index) => (
+                  {desktopThemes.map((choice, index) => (
                     <label key={choice} className="theme-choice" data-choice={choice}>
                       <input
                         type="radio"
@@ -149,7 +153,10 @@ export const AppearanceSettings = (): ReactElement => {
                                 : 0;
                           if (!direction) return;
                           event.preventDefault();
-                          const next = themes[(index + direction + themes.length) % themes.length];
+                          const next =
+                            desktopThemes[
+                              (index + direction + desktopThemes.length) % desktopThemes.length
+                            ];
                           if (!next) return;
                           void selectTheme(next);
                           dialog.current

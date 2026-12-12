@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const desktopThemes = ['graphite', 'paper', 'slate'] as const;
+export const desktopThemes = ['graphite', 'paper', 'slate', 'amber-night'] as const;
 export const desktopThemeSchema = z.enum(desktopThemes);
 export type DesktopTheme = z.infer<typeof desktopThemeSchema>;
 

@@ -1,11 +1,11 @@
 import type { UsageEvent } from '../models/usageEvent.js';
-import { nowIso } from '../utils/time.js';
+import { nowIso, utcDayBucket } from '../utils/time.js';
 import { AggregatorService } from './aggregator.js';
 import {
-  graphReportSchema,
-  wrappedReportSchema,
   type GraphReport,
-  type WrappedReport
+  graphReportSchema,
+  type WrappedReport,
+  wrappedReportSchema
 } from './reportContracts.js';
 import { projectKeyForEvent } from './projectAttribution.js';
 
@@ -167,7 +167,14 @@ function parseOptions(options: BuildGraphReportOptions): {
     throwInvalidReportOption();
   }
 
-  return { bucket, metric, from: from.value, to: to.value, fromTime: from.time, toTime: to.time };
+  return {
+    bucket,
+    metric,
+    from: from.value,
+    to: to.value,
+    fromTime: from.time,
+    toTime: to.time
+  };
 }
 
 function parseIsoOption(value: string | undefined): { value: string | null; time: number | null } {
@@ -306,11 +313,6 @@ function bucketKey(event: UsageEvent, bucket: GraphBucket): string {
     case 'month':
       return utcMonthBucket(event.timestamp);
   }
-}
-
-function utcDayBucket(iso: string): string {
-  const date = new Date(iso);
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
 function utcHourBucket(iso: string): string {

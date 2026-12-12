@@ -1,10 +1,10 @@
 import type { UsageEvent } from '../models/usageEvent.js';
-import { localDayBucket } from '../utils/time.js';
+import { utcDayBucket } from '../utils/time.js';
 
-export function groupEventsByDay(events: readonly UsageEvent[]): Map<string, UsageEvent[]> {
+export function groupEventsByUtcDay(events: readonly UsageEvent[]): Map<string, UsageEvent[]> {
   const groups = new Map<string, UsageEvent[]>();
   for (const event of events) {
-    const key = localDayBucket(event.timestamp);
+    const key = utcDayBucket(event.timestamp);
     const group = groups.get(key) ?? [];
     group.push(event);
     groups.set(key, group);

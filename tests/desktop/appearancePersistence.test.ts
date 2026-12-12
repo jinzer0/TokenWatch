@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DesktopAppearanceSettingsStore } from '../../src/desktop/main/appearanceSettings.js';
-import type { DesktopTheme } from '../../src/desktop/shared/appearanceContracts.js';
+import { type DesktopTheme, desktopThemes } from '../../src/desktop/shared/appearanceContracts.js';
 import { TokenWatchDesktopIpcError } from '../../src/desktop/shared/ipcErrors.js';
 
 vi.mock('node:fs/promises', async (importOriginal) => ({
@@ -17,7 +17,11 @@ const createStore = async () => {
   const directory = await fs.mkdtemp(join(tmpdir(), 'tokenwatch-appearance-'));
   directories.push(directory);
   const settingsPath = join(directory, 'appearance.json');
-  return { directory, settingsPath, store: new DesktopAppearanceSettingsStore(settingsPath) };
+  return {
+    directory,
+    settingsPath,
+    store: new DesktopAppearanceSettingsStore(settingsPath)
+  };
 };
 
 const privateFailure = () =>
@@ -26,7 +30,11 @@ const privateFailure = () =>
 const expectSanitizedFailure = async (operation: Promise<unknown>, code = 'desktop_ipc_failed') => {
   const error: unknown = await operation.catch((failure: unknown) => failure);
   expect(error).toBeInstanceOf(TokenWatchDesktopIpcError);
-  expect(error).toMatchObject({ code, message: `error: ${code}`, stack: undefined });
+  expect(error).toMatchObject({
+    code,
+    message: `error: ${code}`,
+    stack: undefined
+  });
   expect(JSON.stringify(error)).not.toContain('synthetic-private-error');
 };
 
@@ -42,7 +50,10 @@ describe('desktop appearance persistence', () => {
     const { directory } = await createStore();
     const store = new DesktopAppearanceSettingsStore(join(directory, 'missing', 'appearance.json'));
 
-    await expect(store.getSettings()).resolves.toEqual({ theme: 'graphite', status: 'default' });
+    await expect(store.getSettings()).resolves.toEqual({
+      theme: 'graphite',
+      status: 'default'
+    });
     expect(await fs.readdir(directory)).toEqual([]);
   });
 
@@ -74,12 +85,15 @@ describe('desktop appearance persistence', () => {
     });
   });
 
-  it.each(['graphite', 'paper', 'slate'] as const)(
+  it.each(desktopThemes)(
     'persists only %s theme with restrictive permissions and survives restart',
     async (theme) => {
       const { directory, settingsPath, store } = await createStore();
 
-      await expect(store.setTheme(theme)).resolves.toEqual({ theme, status: 'saved' });
+      await expect(store.setTheme(theme)).resolves.toEqual({
+        theme,
+        status: 'saved'
+      });
       expect(JSON.parse(await fs.readFile(settingsPath, 'utf8'))).toEqual({ theme });
       expect((await fs.stat(settingsPath)).mode & 0o777).toBe(0o600);
       expect(await fs.readdir(directory)).toEqual(['appearance.json']);
@@ -107,8 +121,14 @@ describe('desktop appearance persistence', () => {
     const followingWrite = store.setTheme('slate');
 
     await expectSanitizedFailure(failedWrite);
-    await expect(followingWrite).resolves.toEqual({ theme: 'slate', status: 'saved' });
-    await expect(store.getSettings()).resolves.toEqual({ theme: 'slate', status: 'saved' });
+    await expect(followingWrite).resolves.toEqual({
+      theme: 'slate',
+      status: 'saved'
+    });
+    await expect(store.getSettings()).resolves.toEqual({
+      theme: 'slate',
+      status: 'saved'
+    });
     expect(await fs.readdir(directory)).toEqual(['appearance.json']);
   });
 
@@ -123,8 +143,14 @@ describe('desktop appearance persistence', () => {
 
     await expectSanitizedFailure(store.setTheme('paper'));
     expect(await fs.readdir(directory)).toEqual([]);
-    await expect(store.getSettings()).resolves.toEqual({ theme: 'graphite', status: 'default' });
-    await expect(store.setTheme('slate')).resolves.toEqual({ theme: 'slate', status: 'saved' });
+    await expect(store.getSettings()).resolves.toEqual({
+      theme: 'graphite',
+      status: 'default'
+    });
+    await expect(store.setTheme('slate')).resolves.toEqual({
+      theme: 'slate',
+      status: 'saved'
+    });
   });
 
   it('sanitizes directory creation failure without writing settings', async () => {
@@ -143,9 +169,14 @@ describe('desktop appearance persistence', () => {
     vi.spyOn(fs, 'rename').mockRejectedValueOnce(privateFailure());
 
     await expectSanitizedFailure(store.setTheme('paper'));
-    expect(JSON.parse(await fs.readFile(settingsPath, 'utf8'))).toEqual({ theme: 'graphite' });
+    expect(JSON.parse(await fs.readFile(settingsPath, 'utf8'))).toEqual({
+      theme: 'graphite'
+    });
     expect((await fs.readdir(directory)).sort()).toEqual([unrelatedFile, 'appearance.json'].sort());
-    await expect(store.setTheme('slate')).resolves.toEqual({ theme: 'slate', status: 'saved' });
+    await expect(store.setTheme('slate')).resolves.toEqual({
+      theme: 'slate',
+      status: 'saved'
+    });
   });
 
   it('never cleans up a temporary file it failed to create', async () => {
@@ -187,7 +218,12 @@ describe('desktop appearance persistence', () => {
       { theme: 'slate', status: 'saved' },
       { theme: 'graphite', status: 'saved' }
     ]);
-    await expect(read).resolves.toEqual({ theme: 'graphite', status: 'saved' });
-    expect(JSON.parse(await fs.readFile(settingsPath, 'utf8'))).toEqual({ theme: 'graphite' });
+    await expect(read).resolves.toEqual({
+      theme: 'graphite',
+      status: 'saved'
+    });
+    expect(JSON.parse(await fs.readFile(settingsPath, 'utf8'))).toEqual({
+      theme: 'graphite'
+    });
   });
 });
