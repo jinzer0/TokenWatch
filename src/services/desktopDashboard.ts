@@ -4,9 +4,9 @@ import type { UsageEventsRepository } from '../db/repositories/usageEvents.js';
 import type { ScanRun } from '../models/scanRun.js';
 import type { UsageEvent } from '../models/usageEvent.js';
 import {
-  desktopDashboardSchema,
   type DesktopDashboard,
-  type DesktopDashboardFilters
+  type DesktopDashboardFilters,
+  desktopDashboardSchema
 } from '../desktop/shared/contracts.js';
 import { nowIso } from '../utils/time.js';
 import { AggregatorService } from './aggregator.js';
@@ -17,7 +17,7 @@ import {
 } from './desktopDiagnostics.js';
 import { buildDesktopDiagnosticsHub } from './desktopDiagnosticsHub.js';
 import { buildDesktopPeriodSummary } from './desktopPeriodSummary.js';
-import { groupEventsByDay, sumNumericEventField } from './desktopDashboardUtils.js';
+import { groupEventsByUtcDay, sumNumericEventField } from './desktopDashboardUtils.js';
 import {
   filterEvents,
   strictCostFields,
@@ -98,7 +98,7 @@ export class DesktopDashboardService {
       bucket: 'day',
       metric: 'cost'
     });
-    const eventsByDay = groupEventsByDay(filteredEvents);
+    const eventsByDay = groupEventsByUtcDay(filteredEvents);
     const unknownCostEvents = filteredEvents.filter(
       (event) => event.estimatedCostUsd === null
     ).length;
@@ -207,8 +207,14 @@ export class DesktopDashboardService {
         this.insights.build(filteredEvents, { window: '7d' }, budgetEvaluations)
       ),
       trends: toDesktopTrends([
-        this.trend.build(events, { budgets: budgetEvaluations, window: '7d' }),
-        this.trend.build(events, { budgets: budgetEvaluations, window: '30d' })
+        this.trend.build(events, {
+          budgets: budgetEvaluations,
+          window: '7d'
+        }),
+        this.trend.build(events, {
+          budgets: budgetEvaluations,
+          window: '30d'
+        })
       ]),
       privacy: { sanitized: true }
     };

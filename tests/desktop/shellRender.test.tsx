@@ -22,6 +22,10 @@ import { pricingDiagnosticFixture } from './helpers/diagnosticFixtures.js';
 
 const textOf = (element: HTMLElement): string => element.textContent ?? '';
 
+const openView = (name: '사용량 개요' | '도구·모델' | '일별 기록'): void => {
+  fireEvent.click(screen.getByRole('button', { name }));
+};
+
 const breakdownRowLabels = (table: HTMLElement): string[] =>
   within(table)
     .getAllByRole('row')
@@ -89,13 +93,26 @@ describe('desktop renderer shell', () => {
     expect(textOf(summary)).toContain('Top source');
     expect(textOf(summary)).toContain('safe-source');
 
-    const usageChart = screen.getByRole('img', { name: 'Usage over time chart' });
+    const usageChart = screen.getByRole('img', {
+      name: 'Usage over time chart'
+    });
     expect(usageChart.querySelector('path.chart-line')?.getAttribute('d')).toBe(
       'M 24 108 L 160 80 L 296 24'
     );
-    expect(screen.getByRole('img', { name: 'Cost over time chart' })).toBeTruthy();
-    const modelChart = screen.getByRole('img', { name: 'Model distribution chart' });
-    const sourceNameChart = screen.getByRole('img', { name: 'SourceName distribution chart' });
+    expect(screen.getByLabelText('Unknown pricing warning').textContent).toContain(
+      '1 unknown pricing event'
+    );
+    const filters = screen.getByLabelText('UTC date filters');
+    expect(within(filters).getByLabelText('From date UTC')).toBeTruthy();
+    expect(within(filters).getByLabelText('To date UTC')).toBeTruthy();
+
+    openView('도구·모델');
+    const modelChart = screen.getByRole('img', {
+      name: 'Model distribution chart'
+    });
+    const sourceNameChart = screen.getByRole('img', {
+      name: 'SourceName distribution chart'
+    });
     const modelDonutSegments = modelChart.querySelectorAll('circle.donut-segment');
     const sourceNameDonutSegments = sourceNameChart.querySelectorAll('circle.donut-segment');
     expect(modelDonutSegments).toHaveLength(2);
@@ -115,14 +132,8 @@ describe('desktop renderer shell', () => {
     expect(screen.getByLabelText('By Agent breakdown table')).toBeTruthy();
     expect(screen.getByLabelText('By Source breakdown table')).toBeTruthy();
     expect(screen.getByLabelText('By Source Name breakdown table')).toBeTruthy();
-    expect(screen.getByLabelText('Unknown pricing warning').textContent).toContain(
-      '1 unknown pricing event'
-    );
-
-    const filters = screen.getByLabelText('UTC date filters');
-    expect(within(filters).getByLabelText('From date UTC')).toBeTruthy();
-    expect(within(filters).getByLabelText('To date UTC')).toBeTruthy();
-
+    openView('일별 기록');
+    expect(screen.getByRole('img', { name: 'Cost over time chart' })).toBeTruthy();
     const sessions = screen.getByLabelText('Session metrics panel');
     expect(textOf(sessions)).toContain('Session count');
     expect(textOf(sessions)).toContain('2');
@@ -133,6 +144,7 @@ describe('desktop renderer shell', () => {
     expect(textOf(sessionTable)).toContain('hashed-session-beta');
     expect(textOf(sessionTable)).toContain('unknown');
 
+    openView('사용량 개요');
     const diagnostics = screen.getByLabelText('Budget and pricing diagnostics panel');
     expect(textOf(diagnostics)).toContain('Budget and pricing diagnostics');
     expect(textOf(diagnostics)).toContain('current month');
@@ -200,8 +212,14 @@ describe('desktop renderer shell', () => {
                 unknownCostEvents: 0,
                 unknownCostTokens: 0
               },
-              cacheHitRatio: { status: 'insufficient-data', value: null },
-              reasoningToOutputRatio: { status: 'insufficient-data', value: null },
+              cacheHitRatio: {
+                status: 'insufficient-data',
+                value: null
+              },
+              reasoningToOutputRatio: {
+                status: 'insufficient-data',
+                value: null
+              },
               budgetPressure: {
                 status: 'unknown-costs-present',
                 ratio: null,
@@ -211,10 +229,18 @@ describe('desktop renderer shell', () => {
                 unknownCostTokens: 600
               }
             },
-            topRows: { models: [], sources: [], sourceNames: [], projects: [] },
+            topRows: {
+              models: [],
+              sources: [],
+              sourceNames: [],
+              projects: []
+            },
             costDriverCandidates: [],
             warnings: ['unknown_pricing_present'],
-            confidence: { level: 'low', reasons: ['insufficient_data'] },
+            confidence: {
+              level: 'low',
+              reasons: ['insufficient_data']
+            },
             privacy: { sanitized: true }
           },
           trends: {
@@ -337,14 +363,24 @@ describe('desktop renderer shell', () => {
               unknownCostEvents: 0
             }
           ],
-          costSeries: [{ key: '2026-05-01', estimatedCostUsd: 0.3, unknownCostEvents: 0 }]
+          costSeries: [
+            {
+              key: '2026-05-01',
+              estimatedCostUsd: 0.3,
+              unknownCostEvents: 0
+            }
+          ]
         })
       );
-    installTokenwatchApi({ getSnapshot, getStatus: vi.fn(async () => appStatus('ready')) });
+    installTokenwatchApi({
+      getSnapshot,
+      getStatus: vi.fn(async () => appStatus('ready'))
+    });
 
     render(<App />);
 
     const filters = await screen.findByLabelText('UTC date filters');
+    fireEvent.click(within(filters).getByText('기간 직접 선택'));
     const fromDate = within(filters).getByLabelText<HTMLInputElement>('From date UTC');
     const toDate = within(filters).getByLabelText<HTMLInputElement>('To date UTC');
     await waitFor(() => {
@@ -357,10 +393,17 @@ describe('desktop renderer shell', () => {
     fireEvent.change(toDate, {
       target: { value: '2026-05-01' }
     });
-    fireEvent.click(within(filters).getByRole('button', { name: 'Apply UTC date filter' }));
+    fireEvent.click(
+      within(filters).getByRole('button', {
+        name: 'Apply UTC date filter'
+      })
+    );
 
     await waitFor(() =>
-      expect(getSnapshot).toHaveBeenLastCalledWith({ from: '2026-05-01', to: '2026-05-01' })
+      expect(getSnapshot).toHaveBeenLastCalledWith({
+        from: '2026-05-01',
+        to: '2026-05-01'
+      })
     );
     expect(textOf(await screen.findByLabelText('Dashboard summary cards'))).toContain('300');
     expect(textOf(screen.getByLabelText('UTC date filters'))).toContain('2026-05-01 to 2026-05-01');
@@ -378,6 +421,7 @@ describe('desktop renderer shell', () => {
     render(<App />);
 
     const filters = await screen.findByLabelText('UTC date filters');
+    fireEvent.click(within(filters).getByText('기간 직접 선택'));
     await waitFor(() =>
       expect(
         within(filters)
@@ -391,7 +435,11 @@ describe('desktop renderer shell', () => {
     fireEvent.change(within(filters).getByLabelText('To date UTC'), {
       target: { value: '2026-05-01' }
     });
-    fireEvent.click(within(filters).getByRole('button', { name: 'Apply UTC date filter' }));
+    fireEvent.click(
+      within(filters).getByRole('button', {
+        name: 'Apply UTC date filter'
+      })
+    );
 
     expect(textOf(screen.getByLabelText('UTC filter validation'))).toContain(
       'From date must be on or before to date.'
@@ -419,7 +467,12 @@ describe('desktop renderer shell', () => {
             unknownCostEvents: 0
           },
           dateRange: { start: null, end: null },
-          top: { model: null, agent: null, source: null, sourceName: null },
+          top: {
+            model: null,
+            agent: null,
+            source: null,
+            sourceName: null
+          },
           usageSeries: [],
           costSeries: [],
           byModel: [],
@@ -448,6 +501,7 @@ describe('desktop renderer shell', () => {
       'No usage events match the current UTC date filter.'
     );
     expect(screen.queryByLabelText('Setup needed dashboard state')).toBeNull();
+    openView('일별 기록');
     expect(textOf(screen.getByLabelText('Session interval summaries'))).toContain(
       'No session intervals in this filtered window'
     );
@@ -459,7 +513,10 @@ describe('desktop renderer shell', () => {
       getSnapshot: vi.fn(async () =>
         populatedSnapshot({
           sessionIntervals: [
-            sessionIntervalFixture({ sessionIdHash: rawSessionSentinel, source: unsafePath })
+            sessionIntervalFixture({
+              sessionIdHash: rawSessionSentinel,
+              source: unsafePath
+            })
           ]
         })
       ),
@@ -468,6 +525,7 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
+    openView('일별 기록');
     const sessionTable = await screen.findByLabelText('Session interval summaries');
     expect(textOf(sessionTable)).toContain('withheld label');
     expect(container.textContent).not.toContain(rawSessionSentinel);
@@ -496,14 +554,23 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
+    openView('도구·모델');
     const agentTable = await screen.findByLabelText('By Agent breakdown table');
     expect(breakdownRowLabels(agentTable)).toEqual(['zeta-agent', 'middle-agent', 'alpha-agent']);
 
-    fireEvent.click(within(agentTable).getByRole('button', { name: 'Sort By Agent by Group' }));
+    fireEvent.click(
+      within(agentTable).getByRole('button', {
+        name: 'Sort By Agent by Group'
+      })
+    );
     expect(breakdownRowLabels(agentTable)).toEqual(['alpha-agent', 'middle-agent', 'zeta-agent']);
 
     const sourceTable = screen.getByLabelText('By Source breakdown table');
-    fireEvent.click(within(sourceTable).getByRole('button', { name: 'Sort By Source by Events' }));
+    fireEvent.click(
+      within(sourceTable).getByRole('button', {
+        name: 'Sort By Source by Events'
+      })
+    );
     expect(breakdownRowLabels(sourceTable)).toEqual([
       'source-high-events',
       'source-mid-events',
@@ -527,6 +594,7 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
+    openView('도구·모델');
     const modelTable = await screen.findByLabelText('By Model breakdown table');
     expect(breakdownRowLabels(modelTable)).toEqual([
       'safe-model-large',
@@ -578,6 +646,7 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
+    openView('도구·모델');
     const modelTable = await screen.findByLabelText('By Model breakdown table');
     expect(textOf(modelTable)).toContain('withheld label');
     expect(container.textContent).not.toContain(unsafePath);
@@ -601,18 +670,26 @@ describe('desktop renderer shell', () => {
   it('renders empty chart states with deterministic accessible SVG output', async () => {
     installTokenwatchApi({
       getSnapshot: vi.fn(async () =>
-        populatedSnapshot({ usageSeries: [], costSeries: [], byModel: [], bySourceName: [] })
+        populatedSnapshot({
+          usageSeries: [],
+          costSeries: [],
+          byModel: [],
+          bySourceName: []
+        })
       ),
       getStatus: vi.fn(async () => appStatus('ready'))
     });
 
     render(<App />);
 
-    const usageChart = await screen.findByRole('img', { name: 'Usage over time chart' });
+    const usageChart = await screen.findByRole('img', {
+      name: 'Usage over time chart'
+    });
     expect(usageChart.querySelector('path.chart-line')).toBeNull();
     expect(textOf(screen.getByLabelText('Usage over time chart data'))).toContain(
       'No usage data available'
     );
+    openView('도구·모델');
     expect(
       screen
         .getByRole('img', { name: 'Model distribution chart' })
@@ -646,7 +723,9 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
-    const usageChart = await screen.findByRole('img', { name: 'Usage over time chart' });
+    const usageChart = await screen.findByRole('img', {
+      name: 'Usage over time chart'
+    });
     expect(usageChart.querySelector('path.chart-line')?.getAttribute('d')).toBe('M 160 24');
     expect(usageChart.querySelector('circle.chart-point')?.getAttribute('cx')).toBe('160');
     expect(usageChart.querySelector('circle.chart-point')?.getAttribute('cy')).toBe('24');
@@ -656,10 +735,26 @@ describe('desktop renderer shell', () => {
     installTokenwatchApi({
       getSnapshot: vi.fn(async () =>
         populatedSnapshot({
-          totals: { estimatedCostUsd: null, unknownCostEvents: 3 },
+          totals: {
+            estimatedCostUsd: null,
+            knownEstimatedCostUsd: null,
+            unknownCostEvents: 3
+          },
           costSeries: [
-            { key: '2026-06', estimatedCostUsd: null, unknownCostEvents: 3 },
-            { key: '2026-06-07', estimatedCostUsd: null, unknownCostEvents: 1 }
+            {
+              key: '2026-06',
+              estimatedCostUsd: null,
+              knownEstimatedCostUsd: null,
+              unknownCostEvents: 3,
+              unknownCostTokens: 600
+            },
+            {
+              key: '2026-06-07',
+              estimatedCostUsd: null,
+              knownEstimatedCostUsd: null,
+              unknownCostEvents: 1,
+              unknownCostTokens: 200
+            }
           ],
           unknownPricingCount: 3,
           pricingDiagnostics: [
@@ -687,10 +782,12 @@ describe('desktop renderer shell', () => {
     expect(textOf(summary)).toContain('Estimated cost');
     expect(textOf(summary)).toContain('unknown');
     expect(textOf(summary)).toContain('3 unknown pricing events');
-    expect(textOf(screen.getByLabelText('Cost over time chart data'))).toContain('unknown cost');
     expect(textOf(screen.getByLabelText('Budget and pricing diagnostics panel'))).toContain(
       'unknown'
     );
+    expect(container.textContent).not.toContain('$0.00');
+    openView('일별 기록');
+    expect(textOf(screen.getByLabelText('Cost over time chart data'))).toContain('unknown cost');
     expect(container.textContent).not.toContain('$0.00');
   });
 
@@ -792,7 +889,15 @@ describe('desktop renderer shell', () => {
               unknownCostEvents: 0
             }
           ],
-          costSeries: [{ key: unsafePrompt, estimatedCostUsd: 0.1, unknownCostEvents: 0 }],
+          costSeries: [
+            {
+              key: unsafePrompt,
+              estimatedCostUsd: 0.1,
+              knownEstimatedCostUsd: 0.1,
+              unknownCostEvents: 0,
+              unknownCostTokens: 0
+            }
+          ],
           byModel: [breakdown(unsafeRawPath, 2, 200)],
           bySourceName: [breakdown(unsafeSql, 3, 300)]
         })
@@ -803,11 +908,17 @@ describe('desktop renderer shell', () => {
     const { container } = render(<App />);
 
     const usageChartData = await screen.findByLabelText('Usage over time chart data');
-    const costChartData = screen.getByLabelText('Cost over time chart data');
-    const modelChart = screen.getByRole('img', { name: 'Model distribution chart' });
-    const sourceNameChartData = screen.getByLabelText('SourceName distribution chart data');
     expect(textOf(usageChartData)).toContain('withheld label: 100 tokens across 1 events');
+    expect(container.textContent).not.toContain(unsafePath);
+    openView('일별 기록');
+    const costChartData = screen.getByLabelText('Cost over time chart data');
     expect(textOf(costChartData)).toContain('withheld label: $0.10 estimated');
+    expect(container.textContent).not.toContain(unsafePrompt);
+    openView('도구·모델');
+    const modelChart = screen.getByRole('img', {
+      name: 'Model distribution chart'
+    });
+    const sourceNameChartData = screen.getByLabelText('SourceName distribution chart data');
     expect(modelChart.textContent).toContain('withheld label');
     expect(textOf(sourceNameChartData)).toContain('withheld label: 300 tokens, 3 events');
     expect(container.textContent).not.toContain(unsafePath);
@@ -887,7 +998,9 @@ describe('desktop renderer shell', () => {
       'Last refreshedJun 7, 2026'
     );
 
-    const button = await screen.findByRole('button', { name: 'Refresh dashboard snapshot' });
+    const button = await screen.findByRole('button', {
+      name: 'Refresh dashboard snapshot'
+    });
     fireEvent.click(button);
 
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
@@ -911,7 +1024,11 @@ describe('desktop renderer shell', () => {
     const { container } = render(<App />);
 
     expect(await screen.findByLabelText('Dashboard summary cards')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Refresh dashboard snapshot' }));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Refresh dashboard snapshot'
+      })
+    );
 
     const error = await screen.findByLabelText('Sanitized dashboard error');
     expect(error.textContent).toContain('error: refresh_failed');
@@ -936,8 +1053,9 @@ describe('desktop renderer shell', () => {
       await act(async () => {
         for (const [callback] of intervalSpy.mock.calls.filter(
           ([handler]) => handler.name !== 'checkRealTimersCallback'
-        ))
+        )) {
           callback();
+        }
       });
       expect(api.refresh).not.toHaveBeenCalled();
       expect(api.subscription?.refresh).not.toHaveBeenCalled();
