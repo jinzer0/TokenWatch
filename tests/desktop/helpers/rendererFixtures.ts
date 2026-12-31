@@ -37,6 +37,7 @@ export type TokenwatchApiOverrides = {
   readonly getStatus?: TokenWatchDesktopApi['app']['getStatus'];
   readonly getVersion?: TokenWatchDesktopApi['app']['getVersion'];
   readonly exportReport?: TokenWatchDesktopApi['share']['exportReport'];
+  readonly accessSavedReport?: TokenWatchDesktopApi['share']['accessSavedReport'];
 };
 
 export const createDeferred = <T>(): Deferred<T> => {
@@ -560,15 +561,25 @@ export const installTokenwatchApi = ({
   getVersion = vi.fn(async () => '0.1.0')
 }: TokenwatchApiOverrides = {}): TokenwatchApiOverrides => {
   const tokenwatchApi: TokenWatchDesktopApi = Object.freeze({
+  accessSavedReport = vi.fn(async () => undefined),
     subscription,
     appearance,
     dashboard: Object.freeze({ getSnapshot, refresh }),
     app: Object.freeze({ getStatus, getVersion }),
-    share: Object.freeze({ exportReport })
+    share: Object.freeze({ exportReport, accessSavedReport })
   });
   Object.defineProperty(window, 'tokenwatch', {
     configurable: true,
     value: tokenwatchApi
   });
-  return { subscription, appearance, exportReport, getSnapshot, refresh, getStatus, getVersion };
+  return {
+    subscription,
+    appearance,
+    exportReport,
+    accessSavedReport,
+    getSnapshot,
+    refresh,
+    getStatus,
+    getVersion
+  };
 };

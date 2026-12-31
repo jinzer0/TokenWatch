@@ -1,4 +1,5 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import type { BrowserWindow } from 'electron';
+import { mkdir, readFile, rename, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,12 +12,13 @@ vi.mock('electron', () => ({
 import { openDatabase, type TokenWatchDb } from '../../src/db/client.js';
 import { UsageEventsRepository } from '../../src/db/repositories/usageEvents.js';
 import { createDesktopDbLifecycle } from '../../src/desktop/main/dbLifecycle.js';
-import { registerDesktopIpcHandlers } from '../../src/desktop/main/ipc.js';
+import { registerDesktopIpcHandlers as registerMainHandlers } from '../../src/desktop/main/ipc.js';
 import type { DesktopIpcChannel } from '../../src/desktop/shared/contracts.js';
 import type { DesktopAppearanceIpcChannel } from '../../src/desktop/shared/appearanceContracts.js';
 import {
   desktopShareIpcChannels,
-  type DesktopShareIpcChannel
+  type DesktopShareIpcChannel,
+  type DesktopShareReportResult
 } from '../../src/desktop/shared/shareContracts.js';
 import { createTempDb, createTestEvent } from '../helpers.js';
 import { assertExportFilePrivacy, assertIpcPayloadPrivacy } from '../privacyOutput.js';
@@ -38,6 +40,16 @@ const unauthorizedEvent = {
   sender: unauthorizedWebContents,
   senderFrame: { url: 'file:///Applications/TokenWatch.app/Contents/Resources/renderer/index.html' }
 };
+const owner = {
+  isDestroyed: () => false,
+  webContents: allowedWebContents
+} as unknown as BrowserWindow;
+const registerDesktopIpcHandlers = (options: Parameters<typeof registerMainHandlers>[0]) =>
+  registerMainHandlers({ getShareOwner: () => owner, ...options });
+
+const selectedFile = (filePath: string) => ({ canceled: false, filePath });
+const canceledSave = { canceled: true, filePath: '' };
+const markdownRequest = { format: 'markdown', report: { kind: 'graph' } } as const;
 
 const createIpcTarget = () => {
   const handlers: RegisteredHandlers = new Map();
@@ -63,6 +75,12 @@ const invokeWithEvent = async (
   ...args: unknown[]
 ) => {
   const handler = handlers.get(desktopShareIpcChannels.shareExportReport);
+  expect(handler).toBeDefined();
+  return await Promise.resolve(handler?.(event, ...args));
+};
+
+const accessSaved = async (handlers: RegisteredHandlers, event: unknown, ...args: unknown[]) => {
+  const handler = handlers.get(desktopShareIpcChannels.shareAccessSavedReport);
   expect(handler).toBeDefined();
   return await Promise.resolve(handler?.(event, ...args));
 };
@@ -93,7 +111,7 @@ describe('desktop safe-share IPC handler', () => {
       ipcMainTarget: target,
       getVersion: () => '0.1.0',
       getAllowedWebContents: () => allowedWebContents,
-      chooseShareOutputPath: async () => outputPath
+      showShareSaveDialog: async () => selectedFile(outputPath)
     });
 
     const result = await invoke(handlers, {
@@ -105,7 +123,8 @@ describe('desktop safe-share IPC handler', () => {
       format: 'json',
       fileName: 'desktop-share.json',
       bytesWritten: expect.any(Number),
-      status: 'written'
+      status: 'written',
+      receipt: expect.any(String)
     });
     expect(JSON.stringify(result)).not.toContain(temp.dir);
     expect(JSON.stringify(result)).not.toContain(outputPath);
@@ -132,7 +151,7 @@ describe('desktop safe-share IPC handler', () => {
       ipcMainTarget: target,
       getVersion: () => '0.1.0',
       getAllowedWebContents: () => allowedWebContents,
-      chooseShareOutputPath: async () => outputPath
+      showShareSaveDialog: async () => selectedFile(outputPath)
     });
 
     const result = await invoke(handlers, {
@@ -145,7 +164,8 @@ describe('desktop safe-share IPC handler', () => {
       format: 'json',
       fileName: 'desktop-share-filtered.json',
       bytesWritten: expect.any(Number),
-      status: 'written'
+      status: 'written',
+      receipt: expect.any(String)
     });
     expect(JSON.stringify(result)).not.toContain(temp.dir);
     expect(JSON.stringify(result)).not.toContain(outputPath);
@@ -173,7 +193,7 @@ describe('desktop safe-share IPC handler', () => {
       ipcMainTarget: target,
       getVersion: () => '0.1.0',
       getAllowedWebContents: () => allowedWebContents,
-      chooseShareOutputPath: async () => outputPaths.shift() ?? null
+      showShareSaveDialog: async () => selectedFile(outputPaths.shift() ?? '')
     });
 
     await expect(
@@ -198,7 +218,7 @@ describe('desktop safe-share IPC handler', () => {
       ipcMainTarget: target,
       getVersion: () => '0.1.0',
       getAllowedWebContents: () => allowedWebContents,
-      chooseShareOutputPath: async () => null
+      showShareSaveDialog: async () => canceledSave
     });
 
     await expect(invoke(handlers, { format: 'json', report: { kind: 'graph' } })).resolves.toEqual({
@@ -225,7 +245,7 @@ describe('desktop safe-share IPC handler', () => {
       ipcMainTarget: target,
       getVersion: () => '0.1.0',
       getAllowedWebContents: () => allowedWebContents,
-      chooseShareOutputPath: async () => ''
+      showShareSaveDialog: async () => selectedFile('')
     });
 
     await expect(
@@ -243,12 +263,13 @@ describe('desktop safe-share IPC handler', () => {
 
   it('rejects safe-share requests from unauthorized senders and origins', async () => {
     const { handlers, target } = createIpcTarget();
+    const showShareSaveDialog = vi.fn(async () => canceledSave);
     registerDesktopIpcHandlers({
       dbLifecycle: createDesktopDbLifecycle({ existsSync: () => false }),
       ipcMainTarget: target,
       getVersion: () => '0.1.0',
       getAllowedWebContents: () => allowedWebContents,
-      chooseShareOutputPath: async () => null
+      showShareSaveDialog
     });
 
     await expect(
@@ -262,5 +283,174 @@ describe('desktop safe-share IPC handler', () => {
         { format: 'json', report: { kind: 'graph' } }
       )
     ).rejects.toMatchObject({ code: 'desktop_ipc_failed', message: 'error: desktop_ipc_failed' });
+    expect(showShareSaveDialog).not.toHaveBeenCalled();
+  });
+
+  it('parents the Markdown save dialog to the sender’s live owning window', async () => {
+    const { handlers, target } = createIpcTarget();
+    const showShareSaveDialog = vi.fn(async () => canceledSave);
+    const getShareOwner = vi.fn<() => BrowserWindow | null>().mockReturnValueOnce(owner);
+    getShareOwner.mockReturnValueOnce(null).mockReturnValueOnce({
+      isDestroyed: () => true,
+      webContents: allowedWebContents
+    } as unknown as BrowserWindow);
+    getShareOwner.mockReturnValueOnce({
+      isDestroyed: () => false,
+      webContents: unauthorizedWebContents
+    } as unknown as BrowserWindow);
+    registerDesktopIpcHandlers({
+      dbLifecycle: createDesktopDbLifecycle({ existsSync: () => false }),
+      ipcMainTarget: target,
+      getAllowedWebContents: () => allowedWebContents,
+      getShareOwner,
+      showShareSaveDialog
+    });
+
+    await expect(invoke(handlers, markdownRequest)).resolves.toMatchObject({ status: 'cancelled' });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await expect(invoke(handlers, markdownRequest)).rejects.toMatchObject({
+        code: 'desktop_ipc_failed'
+      });
+    }
+    expect(getShareOwner).toHaveBeenLastCalledWith(allowedWebContents);
+    expect(showShareSaveDialog).toHaveBeenCalledExactlyOnceWith(owner, {
+      title: 'TokenWatch 보고서 저장',
+      defaultPath: 'tokenwatch-share.md',
+      filters: [{ name: 'Markdown', extensions: ['md'] }]
+    });
+  });
+
+  it('opens or reveals only the last successfully written report after an explicit request', async () => {
+    const temp = createTempDb();
+    cleanup = temp.cleanup;
+    db = openDatabase(temp.dbPath);
+    new UsageEventsRepository(db).insert(createTestEvent());
+    db.close();
+    db = undefined;
+    const firstPath = join(temp.dir, 'first.md');
+    const secondPath = join(temp.dir, 'second.md');
+    const showShareSaveDialog = vi
+      .fn(async () => canceledSave)
+      .mockResolvedValueOnce(selectedFile(firstPath))
+      .mockResolvedValueOnce(canceledSave)
+      .mockResolvedValueOnce(selectedFile(secondPath))
+      .mockResolvedValueOnce(selectedFile(join(temp.dir, 'missing-directory', 'report.md')));
+    const openPath = vi.fn(async () => '');
+    const showItemInFolder = vi.fn();
+    const { handlers, target } = createIpcTarget();
+    const dbLifecycle = createDesktopDbLifecycle({ env: { TOKENWATCH_DB_PATH: temp.dbPath } });
+    cleanup = () => {
+      dbLifecycle.close();
+      temp.cleanup();
+    };
+    registerDesktopIpcHandlers({
+      dbLifecycle,
+      ipcMainTarget: target,
+      getAllowedWebContents: () => allowedWebContents,
+      showShareSaveDialog,
+      getShareShell: () => ({ openPath, showItemInFolder })
+    });
+
+    const first = (await invoke(handlers, markdownRequest)) as DesktopShareReportResult;
+    assertIpcPayloadPrivacy(first);
+    expect(first).toMatchObject({ receipt: expect.any(String), fileName: 'first.md' });
+    expect(JSON.stringify(first)).not.toContain(firstPath);
+    expect(openPath).not.toHaveBeenCalled();
+    expect(showItemInFolder).not.toHaveBeenCalled();
+    await expect(
+      accessSaved(handlers, unauthorizedEvent, first.receipt, 'open')
+    ).rejects.toMatchObject({
+      code: 'desktop_ipc_failed'
+    });
+    for (const args of [
+      [firstPath, 'open'],
+      [first.receipt, 'launch'],
+      [first.receipt, 'open', firstPath]
+    ]) {
+      await expect(accessSaved(handlers, authorizedEvent, ...args)).rejects.toMatchObject({
+        code: 'validation_failed'
+      });
+    }
+    await expect(
+      accessSaved(handlers, authorizedEvent, first.receipt, 'open')
+    ).resolves.toBeUndefined();
+    expect(openPath).toHaveBeenCalledExactlyOnceWith(firstPath);
+    await expect(invoke(handlers, markdownRequest)).resolves.toMatchObject({ status: 'cancelled' });
+    await expect(
+      accessSaved(handlers, authorizedEvent, first.receipt, 'open')
+    ).rejects.toMatchObject({
+      code: 'desktop_ipc_failed'
+    });
+
+    const second = (await invoke(handlers, markdownRequest)) as DesktopShareReportResult;
+    expect(second.receipt).toEqual(expect.any(String));
+    expect(second.receipt).not.toBe(first.receipt);
+    openPath.mockResolvedValueOnce(`Unable to open ${secondPath}`);
+    try {
+      await accessSaved(handlers, authorizedEvent, second.receipt, 'open');
+      expect.unreachable('open failure must reject');
+    } catch (error) {
+      expect(error).toMatchObject({ code: 'desktop_ipc_failed', stack: undefined });
+      expect((error as Error).message).not.toContain(secondPath);
+      assertIpcPayloadPrivacy(error);
+    }
+    await expect(
+      accessSaved(handlers, authorizedEvent, second.receipt, 'reveal')
+    ).resolves.toBeUndefined();
+    expect(showItemInFolder).toHaveBeenCalledExactlyOnceWith(secondPath);
+    await expect(invoke(handlers, markdownRequest)).rejects.toMatchObject({
+      code: 'validation_failed'
+    });
+    await expect(
+      accessSaved(handlers, authorizedEvent, second.receipt, 'reveal')
+    ).rejects.toMatchObject({
+      code: 'desktop_ipc_failed'
+    });
+    expect(openPath).toHaveBeenCalledTimes(2);
+    expect(showItemInFolder).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open a symlink substituted for a saved report or reveal a report after the window changed', async () => {
+    const temp = createTempDb();
+    cleanup = temp.cleanup;
+    db = openDatabase(temp.dbPath);
+    db.close();
+    db = undefined;
+    const outputPath = join(temp.dir, 'report.md');
+    const retiredPath = join(temp.dir, 'retired-report.md');
+    const openPath = vi.fn(async () => '');
+    const showItemInFolder = vi.fn();
+    const { handlers, target } = createIpcTarget();
+    const dbLifecycle = createDesktopDbLifecycle({ env: { TOKENWATCH_DB_PATH: temp.dbPath } });
+    cleanup = () => {
+      dbLifecycle.close();
+      temp.cleanup();
+    };
+    let allowedSender: unknown = allowedWebContents;
+    registerDesktopIpcHandlers({
+      dbLifecycle,
+      ipcMainTarget: target,
+      getAllowedWebContents: () => allowedSender,
+      showShareSaveDialog: async () => selectedFile(outputPath),
+      getShareShell: () => ({ openPath, showItemInFolder })
+    });
+
+    const saved = (await invoke(handlers, markdownRequest)) as DesktopShareReportResult;
+    expect(saved.receipt).toEqual(expect.any(String));
+    await rename(outputPath, retiredPath);
+    await symlink(retiredPath, outputPath);
+    await expect(
+      accessSaved(handlers, authorizedEvent, saved.receipt, 'open')
+    ).rejects.toMatchObject({
+      code: 'desktop_ipc_failed'
+    });
+    const newFrame = { ...mainFrame };
+    const newSender = { id: 3, mainFrame: newFrame };
+    allowedSender = newSender;
+    await expect(
+      accessSaved(handlers, { sender: newSender, senderFrame: newFrame }, saved.receipt, 'reveal')
+    ).rejects.toMatchObject({ code: 'desktop_ipc_failed' });
+    expect(openPath).not.toHaveBeenCalled();
+    expect(showItemInFolder).not.toHaveBeenCalled();
   });
 });

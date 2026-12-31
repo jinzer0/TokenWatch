@@ -1,7 +1,8 @@
 import type { FormEvent, ReactElement } from 'react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import type {
+  DesktopSavedReportAction,
   DesktopShareReportRequestInput,
   DesktopShareReportResult
 } from '../../../shared/shareContracts.js';
@@ -12,9 +13,17 @@ import '../shareReport.css';
 
 type ShareFormat = DesktopShareReportRequestInput['format'];
 type ShareReportKind = DesktopShareReportRequestInput['report']['kind'];
+type SavedReportAccess = {
+  readonly action: DesktopSavedReportAction;
+  readonly status: 'pending' | 'failed';
+};
 type ShareState =
   | { readonly kind: 'idle' | 'exporting' | 'cancelled' }
-  | { readonly kind: 'written'; readonly result: DesktopShareReportResult }
+  | {
+      readonly kind: 'written';
+      readonly result: DesktopShareReportResult;
+      readonly access?: SavedReportAccess;
+    }
   | { readonly kind: 'failed'; readonly message: string };
 
 const REPORTS = [
@@ -105,7 +114,7 @@ const safeShareError = (error: unknown): string => {
 };
 
 const displayedFileName = (fileName: string | null): string => {
-  if (fileName === null) return '';
+  if (fileName === null) return '파일 이름 숨김';
   const cleanName = fileName.trim();
   if (!cleanName || /[/\\]/.test(cleanName) || formatSafeLabel(cleanName) !== cleanName) {
     return '파일 이름 숨김';
@@ -113,7 +122,7 @@ const displayedFileName = (fileName: string | null): string => {
   return cleanName;
 };
 
-const statusText = (state: ShareState): string => {
+const statusContent = (state: ShareState) => {
   switch (state.kind) {
     case 'idle':
       return '';
@@ -121,12 +130,22 @@ const statusText = (state: ShareState): string => {
       return '저장 창에서 파일 이름과 위치를 선택하세요.';
     case 'written': {
       const { bytesWritten, fileName, format } = state.result;
-      const details = [
-        displayedFileName(fileName),
-        FORMATS[format].label,
-        `${formatCount(bytesWritten)}바이트`
-      ];
-      return `보고서를 저장했습니다. ${details.filter(Boolean).join(' · ')}`;
+      return (
+        <>
+          <strong>보고서를 저장했습니다.</strong>{' '}
+          <span className="report-export-result-details">
+            {displayedFileName(fileName)} · {FORMATS[format].label} · {formatCount(bytesWritten)}
+            바이트
+          </span>
+          {state.access?.status === 'failed' ? (
+            <span className="report-export-action-error">
+              {state.access.action === 'open'
+                ? '파일을 열 수 없습니다. 폴더에서 찾아보세요.'
+                : '저장한 파일을 찾을 수 없습니다. 저장 위치를 확인해 주세요.'}
+            </span>
+          ) : null}
+        </>
+      );
     }
     case 'cancelled':
       return '저장을 취소했습니다. 같은 설정으로 다시 저장할 수 있습니다.';
@@ -148,12 +167,25 @@ export const ShareReportPanel = ({
   const [kind, setKind] = useState<ShareReportKind>('graph');
   const [format, setFormat] = useState<ShareFormat>('markdown');
   const [state, setState] = useState<ShareState>({ kind: 'idle' });
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const exporting = state.kind === 'exporting';
-  const busy = disabled || exporting;
+  const written = state.kind === 'written' ? state : null;
+  const pendingAccess = written?.access?.status === 'pending' ? written.access.action : null;
+  const busy = disabled || exporting || pendingAccess !== null;
   const disabledMessage =
     disabled && !exporting ? (disabledReason ?? '사용량을 갱신하는 중입니다.') : null;
   const year = new Date().getUTCFullYear();
   const formats = allowsPng(kind) ? FORMAT_ORDER : FORMAT_ORDER.filter((item) => item !== 'png');
+
+  useEffect(() => {
+    if (exporting || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (document.activeElement === document.body || document.activeElement === saveButton.current) {
+      (openButton.current ?? saveButton.current)?.focus();
+    }
+  }, [exporting]);
 
   const selectReport = (selectedKind: ShareReportKind): void => {
     setKind(selectedKind);
@@ -164,6 +196,7 @@ export const ShareReportPanel = ({
   const saveReport = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (busy) return;
+    restoreFocus.current = document.activeElement === saveButton.current;
     setState({ kind: 'exporting' });
     try {
       const result = await window.tokenwatch.share.exportReport(
@@ -172,6 +205,17 @@ export const ShareReportPanel = ({
       setState(result.status === 'cancelled' ? { kind: 'cancelled' } : { kind: 'written', result });
     } catch (error) {
       setState({ kind: 'failed', message: safeShareError(error) });
+    }
+  };
+
+  const accessSavedReport = async (action: DesktopSavedReportAction): Promise<void> => {
+    if (!written?.result.receipt || pendingAccess) return;
+    setState({ ...written, access: { action, status: 'pending' } });
+    try {
+      await window.tokenwatch.share.accessSavedReport(written.result.receipt, action);
+      setState({ kind: 'written', result: written.result });
+    } catch {
+      setState({ ...written, access: { action, status: 'failed' } });
     }
   };
 
@@ -244,27 +288,48 @@ export const ShareReportPanel = ({
           </fieldset>
         </div>
         <div className="report-export-footer">
-          <div>
-            <p className="report-export-hint">
-              프롬프트와 응답을 제외한 사용량 집계만 로컬에 저장합니다.
-            </p>
-            <p
-              aria-atomic="true"
-              className="report-export-status"
-              data-state={disabledMessage === null ? state.kind : 'idle'}
-              role="status"
-            >
-              {disabledMessage ?? statusText(state)}
-            </p>
-          </div>
+          <p className="report-export-hint">
+            {disabledMessage && written
+              ? disabledMessage
+              : '프롬프트와 응답을 제외한 사용량 집계만 로컬에 저장합니다.'}
+          </p>
           <button
             aria-describedby={`${id}-scope`}
             className="report-export-save"
             disabled={busy}
+            ref={saveButton}
             type="submit"
           >
             {exporting ? '저장 중…' : state.kind === 'failed' ? '다시 저장' : '파일로 저장'}
           </button>
+        </div>
+        <div
+          className="report-export-feedback"
+          data-state={disabledMessage && !written ? 'idle' : state.kind}
+        >
+          <p aria-atomic="true" className="report-export-status" role="status">
+            {written ? statusContent(written) : (disabledMessage ?? statusContent(state))}
+          </p>
+          {written?.result.receipt ? (
+            <div className="report-export-actions">
+              <button
+                aria-disabled={pendingAccess !== null}
+                className="report-export-open"
+                onClick={() => void accessSavedReport('open')}
+                ref={openButton}
+                type="button"
+              >
+                {pendingAccess === 'open' ? '파일 여는 중…' : '파일 열기'}
+              </button>
+              <button
+                aria-disabled={pendingAccess !== null}
+                onClick={() => void accessSavedReport('reveal')}
+                type="button"
+              >
+                {pendingAccess === 'reveal' ? '폴더 여는 중…' : '폴더에서 보기'}
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </form>

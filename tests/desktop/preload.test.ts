@@ -31,6 +31,8 @@ beforeEach(() => {
   electronMock.invoke.mockReset();
 });
 
+const savedReportReceipt = '123e4567-e89b-42d3-a456-426614174000';
+
 describe('desktop preload API', () => {
   it('exposes only typed allowlisted methods and no generic IPC helpers', async () => {
     const api = await loadPreloadApi();
@@ -47,7 +49,7 @@ describe('desktop preload API', () => {
     expect(Object.keys(api.appearance)).toEqual(['getSettings', 'setTheme']);
     expect(Object.keys(api.dashboard)).toEqual(['getSnapshot', 'refresh']);
     expect(Object.keys(api.app)).toEqual(['getStatus', 'getVersion']);
-    expect(Object.keys(api.share)).toEqual(['exportReport']);
+    expect(Object.keys(api.share)).toEqual(['exportReport', 'accessSavedReport']);
     expect('send' in api).toBe(false);
     expect('invoke' in api).toBe(false);
     expect('on' in api).toBe(false);
@@ -126,6 +128,39 @@ describe('desktop preload API', () => {
       });
       expect(containsPrivacySentinel(error)).toBe(false);
       expect(JSON.stringify(error)).not.toMatch(/\/tmp|usage_events|select \*/);
+    }
+  });
+
+  it('sends only the saved report receipt and an allowed file action', async () => {
+    const api = await loadPreloadApi();
+    await expect(api.share.accessSavedReport(savedReportReceipt, 'open')).resolves.toBeUndefined();
+    await expect(
+      api.share.accessSavedReport(savedReportReceipt, 'reveal')
+    ).resolves.toBeUndefined();
+    await expect(
+      api.share.accessSavedReport('/tmp/TOKENWATCH_PATH_SENTINEL_DO_NOT_LEAK', 'open')
+    ).rejects.toMatchObject({ code: 'validation_failed', stack: undefined });
+    expect(electronMock.invoke.mock.calls).toEqual([
+      [desktopShareIpcChannels.shareAccessSavedReport, savedReportReceipt, 'open'],
+      [desktopShareIpcChannels.shareAccessSavedReport, savedReportReceipt, 'reveal']
+    ]);
+  });
+
+  it('rejects unsanitized export result payloads before exposing them to the renderer', async () => {
+    const api = await loadPreloadApi();
+    electronMock.invoke.mockResolvedValueOnce({
+      format: 'markdown',
+      fileName: '/tmp/TOKENWATCH_PATH_SENTINEL_DO_NOT_LEAK',
+      bytesWritten: 42,
+      status: 'written',
+      receipt: savedReportReceipt
+    });
+    try {
+      await api.share.exportReport({ format: 'markdown', report: { kind: 'graph' } });
+      expect.unreachable('unsafe file name must reject');
+    } catch (error) {
+      expect(error).toMatchObject({ code: 'validation_failed', stack: undefined });
+      expect(containsPrivacySentinel(error)).toBe(false);
     }
   });
 
