@@ -36,6 +36,11 @@ const sentinel = 'AUTH_TOKEN_PROMPT_RAW_PATH_SENTINEL_DO_NOT_LEAK';
 const ownedCwd = '/synthetic/tokenwatch-codex-owned';
 const installedExecutable = '/synthetic/bin/codex';
 const window = { usedPercent: 13, windowDurationMins: 10080, resetsAt: 1791303360 };
+const signedInAccount = {
+  requiresOpenaiAuth: true,
+  account: { type: 'chatgpt', email: sentinel, workspaceName: sentinel, planType: sentinel },
+  userId: sentinel
+};
 function quota(primary: unknown = window, secondary: unknown = null) {
   return { rateLimitsByLimitId: { codex: { limitId: 'codex', primary, secondary } } };
 }
@@ -80,7 +85,8 @@ class FakeChild extends EventEmitter {
   respond(result: unknown = quota()) {
     this.onRequest = (request) => {
       if (request.method === 'initialize') this.send({ id: 1, result: { userAgent: sentinel } });
-      if (request.method === 'account/rateLimits/read') this.send({ id: 2, result });
+      if (request.method === 'account/read') this.send({ id: 2, result: signedInAccount });
+      if (request.method === 'account/rateLimits/read') this.send({ id: 3, result });
     };
   }
 }
@@ -519,7 +525,8 @@ describe('Codex bounded official stdio collector', () => {
         }
       },
       { method: 'initialized' },
-      { id: 2, method: 'account/rateLimits/read', params: {} }
+      { id: 2, method: 'account/read', params: { refreshToken: false } },
+      { id: 3, method: 'account/rateLimits/read', params: {} }
     ]);
     expect(child.kill).toHaveBeenCalledWith('SIGTERM');
     expect(mocks.rm).toHaveBeenCalledWith(ownedCwd, { recursive: true, force: true });
@@ -560,6 +567,59 @@ describe('Codex bounded official stdio collector', () => {
     expect(mocks.spawn.mock.calls[0][0]).toBe('/synthetic/home/.local/bin/codex');
     expect(mocks.spawn.mock.calls[0][2].shell).toBe(false);
     expect(mocks.spawn).toHaveBeenCalledOnce();
+  });
+
+  it('finds the newest standard NVM prefix containing Codex with a GUI-only PATH', async () => {
+    vi.stubEnv('PATH', '/usr/bin:/bin');
+    mocks.readdirSync.mockReturnValue([
+      { name: 'v24.9.0', isDirectory: () => true },
+      { name: 'v24.22.1', isDirectory: () => true },
+      { name: 'v24.15.0', isDirectory: () => true },
+      { name: sentinel, isDirectory: () => true }
+    ]);
+    const nvmRoot = '/synthetic/home/.nvm/versions/node';
+    const chosenBin = `${nvmRoot}/v24.15.0/bin`;
+    mocks.statSync.mockImplementation((path) => {
+      if (
+        [
+          `${nvmRoot}/v24.22.1/bin/node`,
+          `${nvmRoot}/v24.9.0/bin/codex`,
+          `${chosenBin}/codex`,
+          `${chosenBin}/node`
+        ].includes(String(path))
+      )
+        return { isFile: () => true };
+      throw new Error(sentinel);
+    });
+    child.respond();
+    const result = await collectCodexQuota();
+    expectSafe(result);
+    expect(result.failure).toBe('none');
+    expect(mocks.spawn.mock.calls[0][0]).toBe(`${chosenBin}/codex`);
+    expect(mocks.spawn.mock.calls[0][2].env.PATH.split(':')[0]).toBe(chosenBin);
+    expect(mocks.spawn.mock.calls[0][2].shell).toBe(false);
+    expect(mocks.readdirSync).toHaveBeenCalledExactlyOnceWith(nvmRoot, { withFileTypes: true });
+    expect(mocks.statSync).not.toHaveBeenCalledWith(`${nvmRoot}/v24.9.0/bin/codex`);
+    expect(mocks.statSync.mock.calls.some(([path]) => String(path).includes(sentinel))).toBe(false);
+    expect(process.env.PATH).toBe('/usr/bin:/bin');
+    expect(JSON.stringify(result)).not.toContain(chosenBin);
+  });
+
+  it('finds Codex in an absolute active NVM bin without enumerating other installations', async () => {
+    vi.stubEnv('PATH', '/usr/bin:/bin');
+    const activeBin = '/synthetic/active node/bin';
+    vi.stubEnv('NVM_BIN', activeBin);
+    mocks.statSync.mockImplementation((path) => {
+      if (path === `${activeBin}/codex` || path === `${activeBin}/node`)
+        return { isFile: () => true };
+      throw new Error(sentinel);
+    });
+    child.respond();
+    const result = await collectCodexQuota();
+    expectSafe(result);
+    expect(result.failure).toBe('none');
+    expect(mocks.spawn.mock.calls[0][0]).toBe(`${activeBin}/codex`);
+    expect(mocks.readdirSync).not.toHaveBeenCalled();
   });
 
   it.each(['/synthetic/bin/codex.exe', '/synthetic/home/.local/bin/codex.exe'])(
@@ -737,8 +797,9 @@ describe('Codex bounded official stdio collector', () => {
           child.stdout.write(`{"method":"private/notification","params":"${sentinel}"}\n{"id":`);
           child.stdout.write('1,"result":{}}\n');
         }
+        if (request.method === 'account/read') child.send({ id: 2, result: signedInAccount });
         if (request.method === 'account/rateLimits/read')
-          child.send({ id: 2, result: { ...quota(), accountId: sentinel } });
+          child.send({ id: 3, result: { ...quota(), accountId: sentinel } });
       };
       const result = await collectCodexQuota();
       expectSafe(result);
@@ -751,32 +812,104 @@ describe('Codex bounded official stdio collector', () => {
     }
   });
 
-  it.each([401, 403, -32001])(
-    'sanitizes auth error code %s and reaps the process',
-    async (code) => {
-      child.onRequest = () =>
-        child.send({ id: 1, error: { code, message: sentinel, data: sentinel } });
-      const result = await collectCodexQuota();
-      expectSafe(result);
-      expect(result).toMatchObject({
-        availability: 'permission-required',
-        failure: 'permission-required',
-        windows: []
-      });
-      expect(child.requests.map((value) => value.method)).toEqual(['initialize']);
-      expect(mocks.rm).toHaveBeenCalledOnce();
-    }
-  );
+  it.each([
+    [401, 'authentication-required'],
+    [403, 'permission-required']
+  ])('sanitizes auth error code %s and reaps the process', async (code, failure) => {
+    child.onRequest = () =>
+      child.send({ id: 1, error: { code, message: sentinel, data: sentinel } });
+    const result = await collectCodexQuota();
+    expectSafe(result);
+    expect(result).toMatchObject({
+      availability: 'permission-required',
+      failure,
+      windows: []
+    });
+    expect(child.requests.map((value) => value.method)).toEqual(['initialize']);
+    expect(mocks.rm).toHaveBeenCalledOnce();
+  });
 
   it('recognizes a generic server auth message at the quota boundary without exposing it', async () => {
     child.onRequest = (request) => {
       if (request.method === 'initialize') child.send({ id: 1, result: {} });
+      if (request.method === 'account/read') child.send({ id: 2, result: signedInAccount });
       if (request.method === 'account/rateLimits/read')
-        child.send({ id: 2, error: { code: -32000, message: `Not logged in: ${sentinel}` } });
+        child.send({ id: 3, error: { code: -32000, message: `Not logged in: ${sentinel}` } });
     };
     const result = await collectCodexQuota();
     expectSafe(result);
-    expect(result.failure).toBe('permission-required');
+    expect(result.failure).toBe('authentication-required');
+  });
+
+  it.each([
+    [{ requiresOpenaiAuth: true, account: null }, 'authentication-required'],
+    [
+      { requiresOpenaiAuth: true, account: { type: 'apiKey', token: sentinel } },
+      'authentication-required'
+    ],
+    [{ requiresOpenaiAuth: false, account: null }, 'unsupported'],
+    [{ requiresOpenaiAuth: false, account: { type: 'chatgpt', email: sentinel } }, 'unsupported'],
+    [{ requiresOpenaiAuth: true, account: { type: 'gcp' } }, 'unsupported'],
+    [{ requiresOpenaiAuth: true, account: sentinel }, 'invalid-data'],
+    [{ account: null }, 'invalid-data']
+  ])(
+    'does not send a quota request when account preflight ends with %j (%s)',
+    async (account, failure) => {
+      child.onRequest = (request) => {
+        if (request.method === 'initialize') child.send({ id: 1, result: {} });
+        if (request.method === 'account/read') child.send({ id: 2, result: account });
+      };
+      const result = await collectCodexQuota();
+      expectSafe(result);
+      expect(result).toMatchObject({ failure, windows: [] });
+      expect(child.requests.map((request) => request.method)).toEqual([
+        'initialize',
+        'initialized',
+        'account/read'
+      ]);
+      expect(child.kill).toHaveBeenCalledWith('SIGTERM');
+    }
+  );
+
+  it.each([-32000, -32001])(
+    'reports a sanitized quota fetch failure for error code %s',
+    async (code) => {
+      child.onRequest = (request) => {
+        if (request.method === 'initialize') child.send({ id: 1, result: {} });
+        if (request.method === 'account/read') child.send({ id: 2, result: signedInAccount });
+        if (request.method === 'account/rateLimits/read')
+          child.send({ id: 3, error: { code, message: sentinel, data: sentinel } });
+      };
+      const result = await collectCodexQuota();
+      expectSafe(result);
+      expect(result).toMatchObject({
+        availability: 'error',
+        failure: 'quota-fetch-failed',
+        windows: []
+      });
+    }
+  );
+
+  it('reports authentication required without answering a token refresh request during quota fetch', async () => {
+    child.onRequest = (request) => {
+      if (request.method === 'initialize') child.send({ id: 1, result: {} });
+      if (request.method === 'account/read') child.send({ id: 2, result: signedInAccount });
+      if (request.method === 'account/rateLimits/read')
+        child.send({
+          id: 4,
+          method: 'account/chatgptAuthTokens/refresh',
+          params: { token: sentinel }
+        });
+    };
+    const result = await collectCodexQuota();
+    expectSafe(result);
+    expect(result.failure).toBe('authentication-required');
+    expect(child.requests.map((request) => request.method)).toEqual([
+      'initialize',
+      'initialized',
+      'account/read',
+      'account/rateLimits/read'
+    ]);
   });
 
   it.each([
@@ -906,13 +1039,13 @@ describe('Codex bounded official stdio collector', () => {
     expect(mocks.spawn).not.toHaveBeenCalled();
   });
 
-  it('handles missing client and process/pipe failures without raw errors', async () => {
+  it('distinguishes launch/pipe failures from discovery without exposing raw errors', async () => {
     const pending = collectCodexQuota();
     await started();
     child.emit('error', Object.assign(new Error(sentinel), { code: 'ENOENT' }));
     const result = await pending;
     expectSafe(result);
-    expect(result.failure).toBe('client-unavailable');
+    expect(result.failure).toBe('client-failed');
     child = new FakeChild();
     mocks.spawn.mockReturnValue(child);
     const pipePending = collectCodexQuota();

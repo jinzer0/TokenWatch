@@ -18,9 +18,9 @@ TokenWatch는 사용량 메타데이터를 로컬 SQLite에 저장합니다. 프
 
 소스 checkout의 데스크톱 preview는 Graphite·Paper·Slate 테마를 저장하고, 오늘/이번 주 로컬 통계·이전 같은 경과 구간 비교·7일 추이와 구독 한도를 분리해서 보여줍니다. 기존 분석·필터·진단·내보내기도 유지합니다. 이 preview 변경을 기존 배포 DMG에 포함된 기능으로 단정하지 않습니다.
 
-구독 한도는 설치·인증된 공식 Codex 클라이언트에서 명시적으로 갱신합니다. 앱 초기 실행은 캐시만 읽고, 구독 갱신을 누른 뒤 보이는 창에서 60초마다 조회합니다. 숨김 중 조회는 중지합니다. Claude는 공식 statusline 입력을 별도로 전달해야 하며 자동 설치·로그인·기존 설정 변경은 하지 않습니다. Cursor 개인 구독 한도 연동은 미지원입니다.
+구독 한도는 설치·인증된 공식 Codex 클라이언트에서 명시적으로 갱신합니다. 앱 초기 실행은 캐시만 읽고, 구독 갱신을 누른 뒤 보이는 창에서 60초마다 조회합니다. 숨김 중 조회는 중지합니다. Claude는 공식 statusline 입력을 별도로 전달해야 하며 자동 설치·로그인·기존 설정 변경은 하지 않습니다. Codex를 조회할 수 없으면 CLI 설치 확인, ChatGPT 로그인 필요, 조회 실패 등 단계에 맞는 안내를 표시합니다. Cursor 개인 구독 한도 연동은 미지원입니다.
 
-Codex 실행 파일은 현재 PATH에서 먼저 찾고, macOS에서는 표준 Homebrew prefix도 확인합니다. 사용자 홈의 `.local/bin`·`.npm-global/bin`도 확인하므로 Finder/Dock의 축소된 PATH에만 의존하지 않습니다. 다른 설치 prefix는 `TOKENWATCH_CODEX_EXECUTABLE`에 실행 가능한 Codex 파일의 절대 경로를 지정합니다. 이 값이 유효하지 않으면 다른 client로 대체하지 않습니다. 선택한 prefix는 해당 child PATH에만 추가하며 로그인 shell이나 패키지 manager를 실행하지 않습니다. 경로는 메모리 내 실행에만 사용하고 저장소·화면·로그에 반환하지 않습니다.
+Codex 실행 파일은 현재 PATH에서 먼저 찾고, macOS에서는 표준 Homebrew prefix도 확인합니다. 사용자 홈의 `.local/bin`·`.npm-global/bin`도 확인하므로 Finder/Dock의 축소된 PATH에만 의존하지 않습니다. 표준 NVM 설치 위치도 확인해 터미널에서만 인식되는 Codex를 찾습니다. 다른 설치 prefix는 `TOKENWATCH_CODEX_EXECUTABLE`에 실행 가능한 Codex 파일의 절대 경로를 지정합니다. 이 값이 유효하지 않으면 다른 client로 대체하지 않습니다. 선택한 prefix는 해당 child PATH에만 추가하며 로그인 shell이나 패키지 manager를 실행하지 않습니다. 경로는 메모리 내 실행에만 사용하고 저장소·화면·로그에 반환하지 않습니다.
 
 Windows에서는 각 PATH prefix의 `codex.exe`와 npm의 `codex.cmd`를 확인합니다. `.cmd`는 batch/shell로 실행하지 않고 같은 prefix의 `node_modules/@openai/codex/bin/codex.js`를 검증된 `node.exe`로 직접 실행합니다. 명시적인 `.cmd` override에도 같은 규칙을 적용하며 공식 script 또는 Node가 없으면 조회 환경 확인 필요로 처리합니다. 임의 batch 내용이나 다른 target을 해석/실행하지 않습니다.
 

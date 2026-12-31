@@ -21,7 +21,9 @@ export const subscriptionFailureSchema = z.enum([
   'invalid-data',
   'client-unavailable',
   'client-failed',
+  'authentication-required',
   'permission-required',
+  'quota-fetch-failed',
   'timeout',
   'cancelled',
   'unsupported'

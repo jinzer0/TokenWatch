@@ -30,22 +30,80 @@ const FAILURE: Record<DesktopSubscriptionCard['failure'], string> = {
   'invalid-data': '공급자 응답에서 한도를 확인할 수 없습니다',
   'client-unavailable': '현재 환경에서 구독 한도를 조회할 수 없습니다',
   'client-failed': '공급자의 한도를 불러오지 못했습니다',
+  'authentication-required': 'Codex 구독 한도 조회에는 ChatGPT 로그인이 필요합니다',
   'permission-required': '현재 계정으로 구독 한도를 조회할 권한이 없습니다',
+  'quota-fetch-failed': 'Codex에 로그인했지만 구독 한도를 가져오지 못했습니다',
   timeout: '조회 시간 초과',
   cancelled: '조회 취소',
   unsupported: '이 공급자의 구독 한도 조회를 지원하지 않습니다'
 };
-const CLIENT_UNAVAILABLE = {
-  claude: 'Claude Code의 공식 상태줄 입력을 TokenWatch CLI로 기록하면 한도를 확인할 수 있습니다',
-  codex: '공식 Codex CLI의 설치 및 인증 상태를 확인한 뒤 다시 갱신해 주세요'
+const cardStatus = ({
+  provider,
+  availability,
+  failure,
+  lastAttemptAt
+}: DesktopSubscriptionCard) => {
+  if (provider === 'codex' && failure === 'client-unavailable')
+    return lastAttemptAt === null ? '조회 전' : 'CLI 설치 확인';
+  if (provider === 'codex' && failure === 'authentication-required') return 'ChatGPT 로그인 필요';
+  return STATUS[availability];
 };
 
-const failureMessage = ({ provider, failure }: DesktopSubscriptionCard): string => {
-  if (failure === 'client-unavailable' && provider !== 'cursor')
-    return CLIENT_UNAVAILABLE[provider];
+const failureMessage = ({ provider, failure, lastAttemptAt }: DesktopSubscriptionCard): string => {
+  if (failure === 'client-unavailable') {
+    if (provider === 'claude')
+      return 'Claude Code의 공식 상태줄 입력을 TokenWatch CLI로 기록하면 한도를 확인할 수 있습니다';
+    if (provider === 'codex')
+      return lastAttemptAt === null
+        ? 'Codex 한도 갱신을 눌러 CLI와 로그인 상태를 확인하세요'
+        : '실행 가능한 Codex CLI를 찾지 못했습니다';
+  }
+  if (failure === 'client-failed' && provider === 'codex')
+    return 'Codex CLI를 실행하거나 계정 상태를 확인하지 못했습니다';
   if (failure === 'unsupported' && provider === 'cursor')
     return 'Cursor 개인 구독 한도 조회를 지원하지 않습니다';
   return FAILURE[failure];
+};
+
+const CodexRecovery = ({
+  failure,
+  lastAttemptAt
+}: Pick<DesktopSubscriptionCard, 'failure' | 'lastAttemptAt'>): ReactElement | null => {
+  if (failure === 'client-unavailable' && lastAttemptAt !== null) {
+    return (
+      <>
+        <p>
+          터미널에서 <code>codex --version</code>을 실행하세요. 명령이 없으면 공식 Codex CLI를
+          설치한 뒤 다시 갱신하세요.
+        </p>
+        <p>
+          터미널에서만 실행된다면 앱 실행 환경의 <code>TOKENWATCH_CODEX_EXECUTABLE</code>에 CLI 절대
+          경로를 지정하고 앱을 다시 여세요.
+        </p>
+      </>
+    );
+  }
+  if (failure === 'authentication-required') {
+    return (
+      <p>
+        터미널에서 <code>codex login status</code>로 확인하세요. <code>codex login</code>으로 구독
+        계정에 로그인한 뒤 다시 갱신하세요.
+      </p>
+    );
+  }
+  if (failure === 'quota-fetch-failed' || failure === 'timeout')
+    return <p>네트워크 연결을 확인하고 잠시 후 Codex 한도를 다시 갱신하세요.</p>;
+  if (failure === 'permission-required')
+    return <p>현재 계정의 Codex 이용 권한을 확인한 뒤 다시 갱신하세요.</p>;
+  if (failure === 'client-failed' || failure === 'unsupported') {
+    return (
+      <p>
+        터미널에서 <code>codex --version</code>으로 공식 CLI 버전을 확인하세요. 필요한 경우
+        업데이트한 뒤 다시 갱신하세요.
+      </p>
+    );
+  }
+  return null;
 };
 
 const EXACT_DATE = new Intl.DateTimeFormat('ko-KR', {
@@ -208,7 +266,7 @@ export const SubscriptionDashboard = ({
   const selected = snapshot?.providers.find((card) => card.provider === selectedProvider);
   const hasWindows = Boolean(selected?.windows.length);
   const pendingStatus = loading ? '조회 중' : '조회 불가';
-  const selectedStatus = selected ? STATUS[selected.availability] : pendingStatus;
+  const selectedStatus = selected ? cardStatus(selected) : pendingStatus;
   const failed = selected !== undefined && selected.failure !== 'none';
 
   return (
@@ -232,7 +290,7 @@ export const SubscriptionDashboard = ({
                   className="subscription-provider-status"
                   data-availability={card?.availability}
                 >
-                  {card ? STATUS[card.availability] : pendingStatus}
+                  {card ? cardStatus(card) : pendingStatus}
                 </span>
               </button>
             );
@@ -276,7 +334,7 @@ export const SubscriptionDashboard = ({
         <div className="subscription-provider-detail">
           <header className="subscription-detail-heading">
             <h3>{NAMES[selectedProvider]}</h3>
-            <div className="subscription-detail-states">
+            <div className="subscription-detail-states" aria-live="polite">
               <span
                 className="subscription-provider-status"
                 data-availability={selected?.availability}
@@ -291,6 +349,9 @@ export const SubscriptionDashboard = ({
           {failed ? (
             <div className="subscription-detail-message">
               <p>{failureMessage(selected)}</p>
+              {selected.provider === 'codex' ? (
+                <CodexRecovery failure={selected.failure} lastAttemptAt={selected.lastAttemptAt} />
+              ) : null}
               {selected.lastAttemptAt !== null ? (
                 <ObservationTime date={selected.lastAttemptAt} label="마지막 조회 시도" />
               ) : null}

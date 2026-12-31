@@ -286,6 +286,60 @@ describe('subscription dashboard', () => {
     expect(document.body.textContent).not.toMatch(/로그인|설치|0%/);
   });
 
+  it.each([
+    [
+      'not-configured',
+      'client-unavailable',
+      'CLI 설치 확인',
+      '실행 가능한 Codex CLI를 찾지 못했습니다',
+      'codex --version'
+    ],
+    [
+      'permission-required',
+      'authentication-required',
+      'ChatGPT 로그인 필요',
+      'Codex 구독 한도 조회에는 ChatGPT 로그인이 필요합니다',
+      'codex login status'
+    ],
+    [
+      'error',
+      'quota-fetch-failed',
+      '조회 실패',
+      'Codex에 로그인했지만 구독 한도를 가져오지 못했습니다',
+      '네트워크 연결을 확인하고 잠시 후 Codex 한도를 다시 갱신하세요.'
+    ]
+  ] as const)(
+    'guides recovery for %s (%s) after a refresh',
+    async (availability, failure, label, message, action) => {
+      const initial = snapshot([]);
+      initial.providers[1] = card('codex', {
+        availability: 'not-configured',
+        failure: 'client-unavailable'
+      });
+      const refreshed = snapshot([]);
+      refreshed.providers[1] = card('codex', {
+        availability,
+        failure,
+        lastAttemptAt: NOW
+      });
+      const api = install({
+        getSnapshot: vi.fn(async () => initial),
+        refresh: vi.fn(async () => refreshed)
+      });
+      render(<SubscriptionDashboard />);
+      await settle();
+      expect(screen.getByRole('button', { name: 'Codex 조회 전' })).toBeTruthy();
+      expect(api.refresh).not.toHaveBeenCalled();
+      expect(codex().queryByText('codex --version')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Codex 한도 갱신' }));
+      await settle();
+      expect(screen.getByRole('button', { name: `Codex ${label}` })).toBeTruthy();
+      expect(codex().getByText(message)).toBeTruthy();
+      expect(codex().getByText(action)).toBeTruthy();
+      expect(codex().queryByRole('meter')).toBeNull();
+    }
+  );
+
   it('keeps provider selection and prior snapshot after a sanitized refresh error', async () => {
     const api = install({
       refresh: vi.fn(async () => {

@@ -24,7 +24,7 @@ function failed(failure: Failure, receivedAt = new Date().toISOString()): Subscr
         ? 'usage-unverified'
         : failure === 'unsupported'
           ? 'unsupported'
-          : failure === 'permission-required'
+          : failure === 'permission-required' || failure === 'authentication-required'
             ? 'permission-required'
             : failure === 'client-unavailable'
               ? 'not-configured'
@@ -136,20 +136,31 @@ function projectCodexQuota(input: unknown, receivedAt: string): SubscriptionRead
   return parsed.success ? parsed.data : failed('invalid-data', receivedAt);
 }
 
-function responseFailure(error: unknown): Failure {
-  if (!object(error)) return 'client-failed';
+function accountFailure(input: Record<string, unknown>): Failure | null {
+  if (typeof input.requiresOpenaiAuth !== 'boolean') return 'invalid-data';
+  const account = input.account;
+  if (account !== null && (!object(account) || typeof account.type !== 'string')) {
+    return 'invalid-data';
+  }
+  if (!input.requiresOpenaiAuth) return 'unsupported';
+  if (account === null || account.type === 'apiKey') return 'authentication-required';
+  return account.type === 'chatgpt' ? null : 'unsupported';
+}
+
+function responseFailure(error: unknown, fallback: Failure): Failure {
+  if (!object(error)) return fallback;
   if (error.code === -32601) return 'unsupported';
-  if (error.code === 401 || error.code === 403 || error.code === -32001)
-    return 'permission-required';
+  if (error.code === 401) return 'authentication-required';
+  if (error.code === 403) return 'permission-required';
   if (
     typeof error.message === 'string' &&
     /unauthenticated|unauthorized|not authenticated|not (?:logged|signed) in|authentication required|requires authentication|login required/i.test(
       error.message
     )
   ) {
-    return 'permission-required';
+    return 'authentication-required';
   }
-  return 'client-failed';
+  return fallback;
 }
 
 function executableFile(candidate: string): boolean {
@@ -163,27 +174,18 @@ function executableFile(candidate: string): boolean {
   }
 }
 
-function nodeRuntime(directories: string[]): string | undefined {
-  const executableName = platform() === 'win32' ? 'node.exe' : 'node';
-  const prefixes = [
-    ...directories,
-    ...(basename(process.execPath).toLowerCase() === executableName
-      ? [dirname(process.execPath)]
-      : []),
-    ...(process.env.NVM_BIN && isAbsolute(process.env.NVM_BIN) ? [process.env.NVM_BIN] : [])
-  ];
-  const runtime = prefixes.map((directory) => join(directory, executableName)).find(executableFile);
-  if (runtime || platform() === 'win32') return runtime;
+function nvmBinDirectories(): string[] {
   try {
     const versionsRoot = join(homedir(), '.nvm', 'versions', 'node');
-    const versions = readdirSync(versionsRoot, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && /^v\d+\.\d+\.\d+$/.test(entry.name))
-      .sort((a, b) => b.name.localeCompare(a.name, 'en', { numeric: true }));
-    return versions
-      .map((entry) => join(versionsRoot, entry.name, 'bin', 'node'))
-      .find(executableFile);
+    return readdirSync(versionsRoot, { withFileTypes: true })
+      .filter(
+        (entry) =>
+          entry.isDirectory() && /^v(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(entry.name)
+      )
+      .sort((a, b) => b.name.localeCompare(a.name, 'en', { numeric: true }))
+      .map((entry) => join(versionsRoot, entry.name, 'bin'));
   } catch {
-    return undefined;
+    return [];
   }
 }
 
@@ -192,21 +194,35 @@ function codexCommand(): {
   args: string[];
   environment: NodeJS.ProcessEnv;
 } | null {
+  const os = platform();
   const directories = [
     ...(process.env.PATH ?? '').split(delimiter).filter(isAbsolute),
-    ...(platform() === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin'] : []),
+    ...(os === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin'] : []),
     join(homedir(), '.local', 'bin'),
     join(homedir(), '.npm-global', 'bin')
   ];
+  const activeNvmBin = process.env.NVM_BIN;
+  const nvmBin = activeNvmBin && isAbsolute(activeNvmBin) ? activeNvmBin : undefined;
+  let nvmBins: string[] | undefined;
+  const nvmDirectories = () => (nvmBins ??= nvmBinDirectories());
   const configured = process.env.TOKENWATCH_CODEX_EXECUTABLE;
-  const executableNames = platform() === 'win32' ? ['codex.exe', 'codex.cmd'] : ['codex'];
+  const executableNames = os === 'win32' ? ['codex.exe', 'codex.cmd'] : ['codex'];
+  const executableDirectories = os !== 'win32' && nvmBin ? [...directories, nvmBin] : directories;
   const candidates =
     configured === undefined
-      ? directories.flatMap((directory) => executableNames.map((name) => join(directory, name)))
+      ? executableDirectories.flatMap((directory) =>
+          executableNames.map((name) => join(directory, name))
+        )
       : [configured];
-  const executable = candidates.find(executableFile);
+  const executable =
+    candidates.find(executableFile) ??
+    (configured === undefined && os !== 'win32'
+      ? nvmDirectories()
+          .map((directory) => join(directory, 'codex'))
+          .find(executableFile)
+      : undefined);
   if (!executable) return null;
-  const npmShim = platform() === 'win32' && extname(executable).toLowerCase() === '.cmd';
+  const npmShim = os === 'win32' && extname(executable).toLowerCase() === '.cmd';
   const script = npmShim
     ? join(dirname(executable), 'node_modules', '@openai', 'codex', 'bin', 'codex.js')
     : null;
@@ -217,10 +233,20 @@ function codexCommand(): {
       return null;
     }
   }
+  const nodeName = os === 'win32' ? 'node.exe' : 'node';
+  const runtimeDirectories = [
+    dirname(executable),
+    ...directories,
+    ...(basename(process.execPath).toLowerCase() === nodeName ? [dirname(process.execPath)] : []),
+    ...(nvmBin ? [nvmBin] : [])
+  ];
+  const findRuntime = (prefixes: string[]) =>
+    prefixes.map((directory) => join(directory, nodeName)).find(executableFile);
   const runtime =
-    platform() === 'win32' && !npmShim
+    os === 'win32' && !npmShim
       ? undefined
-      : nodeRuntime([dirname(executable), ...directories]);
+      : (findRuntime(runtimeDirectories) ??
+        (os === 'win32' ? undefined : findRuntime(nvmDirectories())));
   if (npmShim && !runtime) return null;
   return {
     executable: script !== null && runtime !== undefined ? runtime : executable,
@@ -263,7 +289,9 @@ export async function collectCodexQuota(
       let buffer: Buffer = Buffer.alloc(0);
       let outputBytes = 0;
       let inputBytes = 0;
-      let stage: 'initialize' | 'quota' = 'initialize';
+      const requestId = { initialize: 1, account: 2, quota: 3 } as const;
+      let stage: keyof typeof requestId = 'initialize';
+      const stageFailure = () => (stage === 'quota' ? 'quota-fetch-failed' : 'client-failed');
       const finish = (value: SubscriptionReadResult) => {
         if (outcome) return;
         outcome = value;
@@ -292,7 +320,7 @@ export async function collectCodexQuota(
         try {
           child.stdin.write(line);
         } catch {
-          finish(failed('client-failed'));
+          finish(failed(stageFailure()));
         }
       };
       try {
@@ -315,7 +343,7 @@ export async function collectCodexQuota(
           { cwd, env: command.environment, stdio: ['pipe', 'pipe', 'pipe'], shell: false }
         );
       } catch {
-        resolve(failed('client-unavailable'));
+        resolve(failed('client-failed'));
         return;
       }
       child.on('close', () => {
@@ -324,17 +352,15 @@ export async function collectCodexQuota(
         if (killTimer) clearTimeout(killTimer);
         options.signal?.removeEventListener('abort', abort);
         buffer = Buffer.alloc(0);
-        resolve(outcome ?? failed('client-failed'));
+        resolve(outcome ?? failed(stageFailure()));
       });
-      child.on('error', (error: NodeJS.ErrnoException) =>
-        finish(failed(error.code === 'ENOENT' ? 'client-unavailable' : 'client-failed'))
-      );
+      child.on('error', () => finish(failed('client-failed')));
       child.on('exit', () => {
-        if (!outcome) finish(failed('client-failed'));
+        if (!outcome) finish(failed(stageFailure()));
       });
-      child.stdin.on('error', () => finish(failed('client-failed')));
-      child.stdout.on('error', () => finish(failed('client-failed')));
-      child.stderr.on('error', () => finish(failed('client-failed')));
+      child.stdin.on('error', () => finish(failed(stageFailure())));
+      child.stdout.on('error', () => finish(failed(stageFailure())));
+      child.stderr.on('error', () => finish(failed(stageFailure())));
       const count = (chunk: Buffer) => {
         outputBytes += chunk.length;
         if (!outcome && outputBytes > MAX_OUTPUT_BYTES) finish(failed('invalid-data'));
@@ -363,22 +389,41 @@ export async function collectCodexQuota(
             if (typeof message.method !== 'string') return finish(failed('invalid-data'));
             continue;
           }
-          if (Object.hasOwn(message, 'method')) return finish(failed('unsupported'));
-          const expectedId = stage === 'initialize' ? 1 : 2;
-          if (message.id !== expectedId) return finish(failed('invalid-data'));
+          if (Object.hasOwn(message, 'method')) {
+            return finish(
+              failed(
+                stage === 'quota' && message.method === 'account/chatgptAuthTokens/refresh'
+                  ? 'authentication-required'
+                  : 'unsupported'
+              )
+            );
+          }
+          if (message.id !== requestId[stage]) return finish(failed('invalid-data'));
           if (Object.hasOwn(message, 'error')) {
             return finish(
               failed(
-                Object.hasOwn(message, 'result') ? 'invalid-data' : responseFailure(message.error)
+                Object.hasOwn(message, 'result')
+                  ? 'invalid-data'
+                  : responseFailure(message.error, stageFailure())
               )
             );
           }
           if (!Object.hasOwn(message, 'result')) return finish(failed('invalid-data'));
           if (stage === 'initialize') {
             if (!object(message.result)) return finish(failed('invalid-data'));
-            stage = 'quota';
+            stage = 'account';
             send({ method: 'initialized' });
-            send({ id: 2, method: 'account/rateLimits/read', params: {} });
+            send({
+              id: requestId.account,
+              method: 'account/read',
+              params: { refreshToken: false }
+            });
+          } else if (stage === 'account') {
+            if (!object(message.result)) return finish(failed('invalid-data'));
+            const failure = accountFailure(message.result);
+            if (failure) return finish(failed(failure));
+            stage = 'quota';
+            send({ id: requestId.quota, method: 'account/rateLimits/read', params: {} });
           } else {
             finish(parseCodexQuota(message.result, new Date().toISOString()));
           }
@@ -389,7 +434,7 @@ export async function collectCodexQuota(
       options.signal?.addEventListener('abort', abort, { once: true });
       if (options.signal?.aborted) return abort();
       send({
-        id: 1,
+        id: requestId.initialize,
         method: 'initialize',
         params: {
           clientInfo: { name: 'TokenWatch', version: APP_VERSION },
