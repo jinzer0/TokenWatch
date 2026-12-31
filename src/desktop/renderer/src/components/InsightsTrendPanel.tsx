@@ -1,8 +1,9 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import type { Dashboard } from '../types.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import { TokenCount } from './TokenCount.js';
 
 type Insights = Dashboard['insights'];
 type CostDriverCandidate = Insights['costDriverCandidates'][number];
@@ -17,7 +18,7 @@ type TrendMetricValue = Pick<TrendCard, 'current' | 'metric' | 'previous'>;
 type CardTone = 'normal' | 'warning';
 
 type InsightCard = {
-  readonly detail: string;
+  readonly detail: ReactNode;
   readonly label: string;
   readonly tone?: CardTone;
   readonly value: string;
@@ -43,12 +44,17 @@ const formatDirection = (direction: TrendDirection, deltaPercent: number | null)
   }
 };
 
-const formatMetricValue = (card: TrendMetricValue): string => {
+const formatMetricValue = (card: TrendMetricValue): ReactNode => {
   switch (card.metric) {
     case 'events':
       return `${formatCount(card.current.events)} current vs ${formatCount(card.previous.events)} previous`;
     case 'tokens':
-      return `${formatCount(card.current.tokens)} current vs ${formatCount(card.previous.tokens)} previous`;
+      return (
+        <>
+          <TokenCount value={card.current.tokens} /> current vs{' '}
+          <TokenCount value={card.previous.tokens} /> previous
+        </>
+      );
     case 'cost':
       return `${formatUsd(card.current.estimatedCostUsd)} current vs ${formatUsd(
         card.previous.estimatedCostUsd
@@ -59,7 +65,7 @@ const formatMetricValue = (card: TrendMetricValue): string => {
 const formatRatio = (metric: RatioMetric): string =>
   metric.value === null ? formatSafeLabel(metric.status) : formatPercent(metric.value);
 
-const formatUnknownImpact = (insights: Insights): string => {
+const formatUnknownImpact = (insights: Insights): ReactNode => {
   const budgetPressure = insights.cards.budgetPressure;
   const events = Math.max(
     insights.cards.totals.unknownCostEvents,
@@ -69,7 +75,11 @@ const formatUnknownImpact = (insights: Insights): string => {
     insights.cards.totals.unknownCostTokens,
     budgetPressure.unknownCostTokens
   );
-  return `${formatCount(events)} events / ${formatCount(tokens)} tokens`;
+  return (
+    <>
+      {formatCount(events)} events / <TokenCount value={tokens} /> tokens
+    </>
+  );
 };
 
 const costDriverCard = (candidate: CostDriverCandidate | null): InsightCard => {
@@ -96,9 +106,12 @@ const insightCards = (insights: Insights): readonly InsightCard[] => [
   {
     label: 'Cache efficiency',
     value: formatRatio(insights.cards.cacheHitRatio),
-    detail: `${formatCount(insights.cards.totals.cachedTokens)} cached tokens in ${formatSafeLabel(
-      insights.window
-    )}`
+    detail: (
+      <>
+        <TokenCount value={insights.cards.totals.cachedTokens} /> cached tokens in{' '}
+        {formatSafeLabel(insights.window)}
+      </>
+    )
   },
   {
     label: 'Unknown pricing impact',
@@ -136,7 +149,9 @@ const TrendTile = ({ card }: { readonly card: TrendCard }): ReactElement => (
   <article className={card.direction === 'unknown' ? 'summary-card warning' : 'summary-card'}>
     <p>{metricLabel(card.window, card.metric)}</p>
     <strong>{formatDirection(card.direction, card.deltaPercent)}</strong>
-    <span>{`${formatMetricValue(card)}; ${formatSafeLabel(card.label)}`}</span>
+    <span>
+      {formatMetricValue(card)}; {formatSafeLabel(card.label)}
+    </span>
   </article>
 );
 

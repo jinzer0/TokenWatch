@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import type { BreakdownRow, BreakdownSortKey, BreakdownSortState } from '../types.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import { TokenCount } from './TokenCount.js';
 
 type BreakdownTableProps = {
   readonly emptyLabel: string;
@@ -86,7 +87,9 @@ export const BreakdownTable = ({
                   {label}
                 </button>
               </th>
-              <td>{formatCount(row.totalTokens)}</td>
+              <td>
+                <TokenCount value={row.totalTokens} />
+              </td>
               <td>{formatCount(row.events)}</td>
               <td>
                 {row.knownEstimatedCostUsd === null ? (

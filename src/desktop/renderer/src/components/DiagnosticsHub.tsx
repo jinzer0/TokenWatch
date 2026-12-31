@@ -1,8 +1,9 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import type { Dashboard } from '../types.js';
 import { formatCount, formatDateTime, formatDurationMs } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import { TokenCount } from './TokenCount.js';
 
 type DiagnosticsHubDto = Dashboard['diagnosticsHub'];
 type DiagnosticsAction = DiagnosticsHubDto['recommendedActions'][number];
@@ -10,7 +11,7 @@ type FilterState = Dashboard['filters'];
 
 type Detail = {
   readonly label: string;
-  readonly value: string;
+  readonly value: ReactNode;
 };
 
 type TileTone = 'normal' | 'warning' | 'error';
@@ -125,7 +126,10 @@ const pricingTile = (hub: DiagnosticsHubDto): Tile => ({
       label: 'Unknown events',
       value: `${formatCount(hub.pricingSummary.unknownCostEventCount)} unknown cost events`
     },
-    { label: 'Unknown tokens', value: formatCount(hub.pricingSummary.unknownCostTokenCount) },
+    {
+      label: 'Unknown tokens',
+      value: <TokenCount value={hub.pricingSummary.unknownCostTokenCount} />
+    },
     { label: 'Unresolved models', value: formatCount(hub.pricingSummary.unresolvedModelCount) }
   ]
 });

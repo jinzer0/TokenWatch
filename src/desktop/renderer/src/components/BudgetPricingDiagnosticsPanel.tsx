@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import type { Dashboard } from '../types.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import { TokenCount } from './TokenCount.js';
 
 type BudgetDiagnostic = Dashboard['budgetDiagnostics'][number];
 type PricingDiagnostic = Dashboard['pricingDiagnostics'][number];
@@ -36,9 +37,10 @@ const BudgetDiagnosticCard = ({ row }: { readonly row: BudgetDiagnostic }): Reac
       </div>
       <div>
         <dt>Unknown cost</dt>
-        <dd>{`${formatCount(row.unknownCostEventCount)} events / ${formatCount(
-          row.unknownCostTokenCount
-        )} tokens`}</dd>
+        <dd>
+          {formatCount(row.unknownCostEventCount)} events /{' '}
+          <TokenCount value={row.unknownCostTokenCount} /> tokens
+        </dd>
       </div>
       <div>
         <dt>Warnings</dt>
@@ -62,10 +64,14 @@ const PricingDiagnosticRow = ({ row }: { readonly row: PricingDiagnostic }): Rea
     <td>{formatSafeLabel(row.pricingConfidence)}</td>
     <td>{formatSafeLabel(row.matchedKey)}</td>
     <td>{formatCount(row.events)}</td>
-    <td>{formatCount(row.totalTokens)}</td>
+    <td>
+      <TokenCount value={row.totalTokens} />
+    </td>
     <td>{formatUsd(row.estimatedCostUsd)}</td>
     <td>{formatCount(row.unknownCostEventCount)}</td>
-    <td>{formatCount(row.unknownCostTokenCount)}</td>
+    <td>
+      <TokenCount value={row.unknownCostTokenCount} />
+    </td>
     <td>{formatSafeLabel(row.recommendedAction)}</td>
   </tr>
 );

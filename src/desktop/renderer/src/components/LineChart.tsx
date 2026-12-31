@@ -9,8 +9,9 @@ import {
   toPointX,
   toPointY
 } from '../utils/charts.js';
-import { formatCount, formatUsd } from '../utils/formatters.js';
+import { formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import { TokenCount } from './TokenCount.js';
 
 type LineChartProps = {
   readonly controls?: ReactNode;
@@ -88,9 +89,8 @@ export const LineChart = ({
           return { date, position };
         })
       : [];
-  const tickFormat = valueLabel.startsWith('USD')
-    ? formatUsd
-    : (value: number) => formatCount(Math.round(value));
+  const renderTick = (value: number): ReactNode =>
+    valueLabel.startsWith('USD') ? formatUsd(value) : <TokenCount value={Math.round(value)} />;
   const unknownPoints = points.filter((point) => point.unknown).length;
   const chartDescription =
     knownPoints.length > 0
@@ -109,9 +109,9 @@ export const LineChart = ({
       <div className="workspace-chart">
         {knownPoints.length > 0 ? (
           <div className="workspace-y-ticks" aria-hidden="true">
-            {maxValue > 0 ? <span>{tickFormat(maxValue)}</span> : null}
-            {maxValue > 0 ? <span>{tickFormat(maxValue / 2)}</span> : null}
-            <span>{tickFormat(0)}</span>
+            {maxValue > 0 ? <span>{renderTick(maxValue)}</span> : null}
+            {maxValue > 0 ? <span>{renderTick(maxValue / 2)}</span> : null}
+            <span>{renderTick(0)}</span>
           </div>
         ) : null}
         <svg

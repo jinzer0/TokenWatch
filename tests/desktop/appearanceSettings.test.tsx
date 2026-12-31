@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/desktop/renderer/src/App.js';
@@ -8,7 +8,13 @@ import { AppearanceSettings } from '../../src/desktop/renderer/src/components/Ap
 import type { TokenWatchDesktopApi } from '../../src/desktop/shared/api.js';
 import type { DesktopAppearanceSettings } from '../../src/desktop/shared/appearanceContracts.js';
 import type { DesktopDashboardSnapshot } from '../../src/desktop/shared/contracts.js';
-import { createDeferred, installTokenwatchApi, setupSnapshot } from './helpers/rendererFixtures.js';
+import {
+  appStatus,
+  createDeferred,
+  installTokenwatchApi,
+  populatedSnapshot,
+  setupSnapshot
+} from './helpers/rendererFixtures.js';
 
 const deferredSettings = () => {
   let resolve!: (settings: DesktopAppearanceSettings) => void;
@@ -48,6 +54,7 @@ const choose = (name: 'Graphite' | 'Paper' | 'Slate'): void => {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.removeItem('tokenwatch.appearance.token-format');
   Reflect.deleteProperty(window, 'tokenwatch');
   delete document.documentElement.dataset.theme;
   document.documentElement.style.removeProperty('color-scheme');
@@ -236,6 +243,46 @@ describe('desktop appearance settings', () => {
     ).toBeTruthy();
     openSettings();
     expect(screen.getByRole('dialog', { name: '화면 설정' })).toBeTruthy();
+  });
+
+  it('switches token formatting across screens and restores the saved choice on remount', async () => {
+    const getSnapshot = vi.fn(async () =>
+      populatedSnapshot({
+        totals: { tokens: 100003, inputTokens: 10003, outputTokens: 999 }
+      })
+    );
+    installTokenwatchApi({ getSnapshot, getStatus: async () => appStatus('ready') });
+    const view = render(<App />);
+    const summary = () => within(screen.getByLabelText('선택 기간 사용량 요약'));
+
+    await screen.findByLabelText('선택 기간 사용량 요약');
+    expect(summary().getByText('100,003')).toBeTruthy();
+    openSettings();
+    const format = () => screen.getByRole('combobox', { name: '토큰 표시' });
+    expect(format()).toHaveProperty('value', 'exact');
+    fireEvent.change(format(), { target: { value: 'compact' } });
+    fireEvent.click(screen.getByRole('button', { name: '돌아가기' }));
+
+    expect(summary().getByTitle('100,003').textContent).toBe('100k');
+    expect(summary().getByTitle('10,003').textContent).toBe('10k');
+    expect(summary().getByText(/출력 999/)).toBeTruthy();
+    expect(summary().getByText('$12.34')).toBeTruthy();
+    expect(summary().getByText('42')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '일별 기록' }));
+    const daily = within(screen.getByRole('table', { name: '일별 토큰과 API 환산 비용' }));
+    expect(daily.getByTitle('2,000').textContent).toBe('2k');
+    expect(getSnapshot).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    render(<App />);
+    await screen.findByLabelText('선택 기간 사용량 요약');
+    expect(summary().getByTitle('100,003').textContent).toBe('100k');
+    openSettings();
+    expect(format()).toHaveProperty('value', 'compact');
+    fireEvent.change(format(), { target: { value: 'exact' } });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(summary().getByText('100,003')).toBeTruthy();
+    expect(summary().queryByTitle('100,003')).toBeNull();
   });
 
   it('supports arrow navigation, traps focus, dismisses with Escape and restores the opener', async () => {

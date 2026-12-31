@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import type { Dashboard } from '../types.js';
 import { formatCount, formatDateTime, formatDurationMs, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import { TokenCount } from './TokenCount.js';
 
 type SessionInterval = Dashboard['sessionIntervals'][number];
 
@@ -46,11 +47,21 @@ const SessionRow = ({ session }: { readonly session: SessionInterval }): ReactEl
     <td>{formatDateTime(session.lastSeen)}</td>
     <td>{formatCount(session.events)}</td>
     <td>{formatCount(session.messageCount)}</td>
-    <td>{formatCount(session.inputTokens)}</td>
-    <td>{formatCount(session.outputTokens)}</td>
-    <td>{formatCount(session.cachedTokens)}</td>
-    <td>{formatCount(session.reasoningTokens)}</td>
-    <td>{formatCount(session.totalTokens)}</td>
+    <td>
+      <TokenCount value={session.inputTokens} />
+    </td>
+    <td>
+      <TokenCount value={session.outputTokens} />
+    </td>
+    <td>
+      <TokenCount value={session.cachedTokens} />
+    </td>
+    <td>
+      <TokenCount value={session.reasoningTokens} />
+    </td>
+    <td>
+      <TokenCount value={session.totalTokens} />
+    </td>
     <td>{formatUsd(session.estimatedCostUsd)}</td>
     <td>{formatDurationMs(session.activeDurationMs)}</td>
     <td>{formatDurationMs(session.wallDurationMs)}</td>

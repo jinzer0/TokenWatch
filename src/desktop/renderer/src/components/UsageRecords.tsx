@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Dashboard } from '../types.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import { TokenCount } from './TokenCount.js';
 
 import '../explorer.css';
 
@@ -35,7 +36,9 @@ const DailyRecordTable = ({ days }: { readonly days: Dashboard['usageSeries'] })
           {visibleDays.map((day) => (
             <tr key={day.key}>
               <th scope="row">{formatSafeLabel(day.key)}</th>
-              <td>{formatCount(day.tokens)}</td>
+              <td>
+                <TokenCount value={day.tokens} />
+              </td>
               <td>{formatCount(day.events)}</td>
               <td>
                 {day.knownEstimatedCostUsd === null ? (

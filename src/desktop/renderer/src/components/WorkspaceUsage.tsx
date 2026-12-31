@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import type { Dashboard } from '../types.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import { TokenCount } from './TokenCount.js';
 
 export const UsageHeadline = ({
   totals
@@ -13,10 +14,13 @@ export const UsageHeadline = ({
     <div>
       <dt>총 토큰</dt>
       <dd>
-        <strong>{formatCount(totals.tokens)}</strong>
+        <strong>
+          <TokenCount value={totals.tokens} />
+        </strong>
       </dd>
       <dd className="workspace-muted">
-        입력 {formatCount(totals.inputTokens)} · 출력 {formatCount(totals.outputTokens)}
+        입력 <TokenCount value={totals.inputTokens} /> · 출력{' '}
+        <TokenCount value={totals.outputTokens} />
       </dd>
     </div>
     <div>
@@ -97,7 +101,9 @@ export const UsageSources = ({
                       {formatSafeLabel(tool.key)} <span aria-hidden="true">↗</span>
                     </button>
                   </th>
-                  <td>{formatCount(tool.totalTokens)}</td>
+                  <td>
+                    <TokenCount value={tool.totalTokens} />
+                  </td>
                   <td>
                     <div className="workspace-share">
                       {percent === null ? (

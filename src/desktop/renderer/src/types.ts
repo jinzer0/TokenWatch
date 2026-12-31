@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type {
   DesktopAppStatus,
   DesktopDashboardFilterInput,
@@ -23,7 +25,7 @@ export type WorkspaceView = 'overview' | 'breakdowns' | 'daily' | 'quotas' | 'he
 export type HealthView = 'collection' | 'pricing' | 'sessions' | 'insights';
 
 export type LineChartPoint = {
-  readonly detail: string;
+  readonly detail: ReactNode;
   readonly key: string;
   readonly unknown?: boolean;
   readonly value: number | null;
