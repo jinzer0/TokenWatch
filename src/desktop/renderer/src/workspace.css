@@ -449,10 +449,17 @@
   margin-block-end: var(--space-3);
 }
 
+.workspace-health > .workspace-presets button {
+  color: var(--text);
+  min-block-size: 34px;
+  padding-inline: var(--space-3);
+}
+
 .workspace-health-body {
   display: grid;
-  gap: var(--space-3);
-  margin-block-start: var(--space-3);
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  margin-block-start: var(--space-4);
 }
 
 .workspace-health-body .analytics-card {
@@ -620,7 +627,7 @@
 
 .workspace-chart-readout {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   min-block-size: 27px;
 }

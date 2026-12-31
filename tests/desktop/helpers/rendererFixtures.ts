@@ -265,6 +265,12 @@ export const dashboardFixture = (overrides: DashboardOverrides = {}): Dashboard 
           unknownCostTokens: 140
         },
         cacheHitRatio: { status: 'ok', value: 0.28 },
+        unknownPricingImpact: {
+          unknownCostEvents: 1,
+          unknownCostTokens: 140,
+          unknownTokenShare: 140 / 123456,
+          knownEstimatedCostUsd: 12.34
+        },
         reasoningToOutputRatio: { status: 'ok', value: 0 },
         budgetPressure: {
           status: 'over',
@@ -331,7 +337,7 @@ export const dashboardFixture = (overrides: DashboardOverrides = {}): Dashboard 
               unknownCostEvents: 0,
               unknownCostTokens: 0
             },
-            deltaPercent: 0.37,
+            deltaPercent: 37.173333,
             direction: 'up'
           },
           cards: [
@@ -356,7 +362,7 @@ export const dashboardFixture = (overrides: DashboardOverrides = {}): Dashboard 
                 unknownCostEvents: 0,
                 unknownCostTokens: 0
               },
-              deltaPercent: 0.37,
+              deltaPercent: 37.173333,
               direction: 'up'
             },
             {
@@ -419,7 +425,7 @@ export const dashboardFixture = (overrides: DashboardOverrides = {}): Dashboard 
               unknownCostEvents: 0,
               unknownCostTokens: 0
             },
-            deltaPercent: -0.17,
+            deltaPercent: -16.666667,
             direction: 'down'
           },
           cards: [
@@ -444,7 +450,7 @@ export const dashboardFixture = (overrides: DashboardOverrides = {}): Dashboard 
                 unknownCostEvents: 0,
                 unknownCostTokens: 0
               },
-              deltaPercent: -0.17,
+              deltaPercent: -16.666667,
               direction: 'down'
             },
             {
@@ -468,7 +474,7 @@ export const dashboardFixture = (overrides: DashboardOverrides = {}): Dashboard 
                 unknownCostEvents: 0,
                 unknownCostTokens: 0
               },
-              deltaPercent: -0.1,
+              deltaPercent: -10,
               direction: 'down'
             }
           ],
@@ -555,13 +561,13 @@ export const installTokenwatchApi = ({
     bytesWritten: 0,
     status: 'cancelled'
   })),
+  accessSavedReport = vi.fn(async () => undefined),
   getSnapshot = vi.fn(async () => setupSnapshot()),
   refresh = vi.fn(async () => setupSnapshot()),
   getStatus = vi.fn(async () => appStatus('setup-needed')),
   getVersion = vi.fn(async () => '0.1.0')
 }: TokenwatchApiOverrides = {}): TokenwatchApiOverrides => {
   const tokenwatchApi: TokenWatchDesktopApi = Object.freeze({
-  accessSavedReport = vi.fn(async () => undefined),
     subscription,
     appearance,
     dashboard: Object.freeze({ getSnapshot, refresh }),

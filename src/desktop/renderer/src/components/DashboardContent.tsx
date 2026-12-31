@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { Dashboard, HealthView } from '../types.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
@@ -32,7 +32,7 @@ const Trend = ({
         detail:
           point.knownEstimatedCostUsd === null
             ? `가격 미확인 · 이벤트 ${formatCount(point.unknownCostEvents)}개`
-            : `${formatUsd(point.knownEstimatedCostUsd)}${point.unknownCostEvents > 0 ? ' · 가격 확인분' : ''}`,
+            : `${formatUsd(point.knownEstimatedCostUsd, 6)}${point.unknownCostEvents > 0 ? ' · 가격 확인분' : ''}`,
         key: point.key,
         unknown: point.unknownCostEvents > 0,
         value: point.knownEstimatedCostUsd
@@ -115,30 +115,46 @@ export const HealthContent = ({
   readonly dashboard: Dashboard;
   readonly view: HealthView;
   readonly onViewChange: (view: HealthView) => void;
-}): ReactElement => (
-  <div className="workspace-health">
-    <div className="workspace-presets" role="group" aria-label="진단 종류">
-      {healthViews.map(({ id, title }) => (
-        <button aria-pressed={view === id} key={id} onClick={() => onViewChange(id)} type="button">
-          {title}
-        </button>
-      ))}
+}): ReactElement => {
+  const controls = useRef<Partial<Record<HealthView, HTMLButtonElement | null>>>({});
+  const showDetail = (nextView: HealthView): void => {
+    onViewChange(nextView);
+    controls.current[nextView]?.focus();
+  };
+
+  return (
+    <div className="workspace-health">
+      <div className="workspace-presets" role="group" aria-label="진단 종류">
+        {healthViews.map(({ id, title }) => (
+          <button
+            aria-pressed={view === id}
+            key={id}
+            onClick={() => onViewChange(id)}
+            ref={(button) => {
+              controls.current[id] = button;
+            }}
+            type="button"
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+      <div className="workspace-health-body">
+        {view === 'collection' ? (
+          <>
+            <DiagnosticsHub dashboard={dashboard} onViewChange={showDetail} />
+            <RecentScanRunsPanel runs={dashboard.recentScanRuns} />
+          </>
+        ) : null}
+        {view === 'pricing' ? <BudgetPricingDiagnosticsPanel dashboard={dashboard} /> : null}
+        {view === 'sessions' ? <SessionMetricsPanel dashboard={dashboard} /> : null}
+        {view === 'insights' ? (
+          <>
+            <LocalCalendarSummary summary={dashboard.periodSummary} />
+            <InsightsTrendPanel dashboard={dashboard} />
+          </>
+        ) : null}
+      </div>
     </div>
-    <div className="workspace-health-body">
-      {view === 'collection' ? (
-        <>
-          <DiagnosticsHub dashboard={dashboard} />
-          <RecentScanRunsPanel runs={dashboard.recentScanRuns} />
-        </>
-      ) : null}
-      {view === 'pricing' ? <BudgetPricingDiagnosticsPanel dashboard={dashboard} /> : null}
-      {view === 'sessions' ? <SessionMetricsPanel dashboard={dashboard} /> : null}
-      {view === 'insights' ? (
-        <>
-          <LocalCalendarSummary summary={dashboard.periodSummary} />
-          <InsightsTrendPanel dashboard={dashboard} />
-        </>
-      ) : null}
-    </div>
-  </div>
-);
+  );
+};

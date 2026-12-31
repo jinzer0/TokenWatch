@@ -13,6 +13,7 @@ const textOf = (element: HTMLElement): string => element.textContent ?? '';
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(window, 'tokenwatch');
+  Reflect.deleteProperty(navigator, 'clipboard');
 });
 
 describe('desktop diagnostics hub renderer', () => {
@@ -44,7 +45,9 @@ describe('desktop diagnostics hub renderer', () => {
     assertDomTextPrivacy(textOf(setup));
   });
 
-  it('renders actionable diagnostics for scans, pricing, budget, sessions, projects, and privacy', async () => {
+  it('renders actionable diagnostics and copies an exact safe CLI template', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     installTokenwatchApi({
       getSnapshot: vi.fn(async () =>
         populatedSnapshot({
@@ -134,19 +137,29 @@ describe('desktop diagnostics hub renderer', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
-    const hub = await screen.findByLabelText('Desktop diagnostics hub');
-    expect(textOf(hub)).toContain('Database readiness');
-    expect(textOf(hub)).toContain('42 events');
-    expect(textOf(hub)).toContain('Latest scan failed');
-    expect(textOf(hub)).toContain('parser_error');
-    expect(textOf(hub)).toContain('Source health failing');
-    expect(textOf(hub)).toContain('Pricing unknown-costs');
-    expect(textOf(hub)).toContain('3 unknown cost events');
-    expect(textOf(hub)).toContain('Budget over');
-    expect(textOf(hub)).toContain('Session metadata missing-session-metadata');
-    expect(textOf(hub)).toContain('Project labels needs-labels');
-    expect(textOf(hub)).toContain('Privacy boundary');
-    expect(textOf(hub)).toContain('sanitized DTO only');
+    const hub = await screen.findByLabelText('수집과 데이터 상태');
+    const collection = within(hub);
+    expect(collection.getByRole('heading', { name: '사용 기록 연결됨' })).toBeTruthy();
+    expect(collection.getByText('42개')).toBeTruthy();
+    expect(collection.getByRole('heading', { name: '마지막 수집 실패' })).toBeTruthy();
+    expect(collection.getByText('parser_error')).toBeTruthy();
+    expect(
+      collection.getByRole('heading', { name: '도구별 수집 상태 실패·중단 있음' })
+    ).toBeTruthy();
+    const summary = collection.getByText('집계 및 개인정보 보호 상세');
+    expect(summary.closest('details')?.open).toBe(false);
+    fireEvent.click(summary);
+    expect(summary.closest('details')?.open).toBe(true);
+    expect(collection.getByRole('heading', { name: '모델 가격 가격 확인 필요' })).toBeTruthy();
+    expect(collection.getByRole('heading', { name: '월 예산 예산 한도 도달' })).toBeTruthy();
+    expect(
+      collection.getByRole('heading', { name: '세션 집계 세션 정보가 없는 기록 포함' })
+    ).toBeTruthy();
+    expect(
+      collection.getByRole('heading', { name: '프로젝트 이름 이름 없는 기록 포함' })
+    ).toBeTruthy();
+    expect(collection.getByRole('heading', { name: '개인정보 보호 보호 중' })).toBeTruthy();
+    expect(textOf(hub)).toContain('화면에는 정제된 사용량과 집계 정보만 전달됩니다.');
     expect(textOf(hub)).toContain('tokenwatch doctor --sources');
     expect(textOf(hub)).toContain(
       'tokenwatch pricing set --provider <provider> --model <model> --input <usd> --output <usd>'
@@ -154,6 +167,9 @@ describe('desktop diagnostics hub renderer', () => {
     expect(textOf(hub)).toContain('tokenwatch budget list');
     expect(textOf(hub)).toContain('tokenwatch summary --group-by session --json');
     expect(textOf(hub)).toContain('tokenwatch config set project_label <label>');
+    fireEvent.click(collection.getByRole('button', { name: '수집 실패 원인 확인 명령 복사' }));
+    expect(await collection.findByText('복사했습니다.')).toBeTruthy();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('tokenwatch doctor --sources');
     assertDomTextPrivacy(textOf(hub));
   });
 
@@ -182,9 +198,11 @@ describe('desktop diagnostics hub renderer', () => {
     expect(getSnapshot).toHaveBeenLastCalledWith(filters);
     expect(await range.findByText('2026-06-01 ~ 2026-06-07')).toBeTruthy();
 
-    const hub = await screen.findByLabelText('Desktop diagnostics hub');
-    expect(textOf(hub)).toContain('UTC filter active');
-    expect(textOf(hub)).toContain('2026-06-01 to 2026-06-07');
+    const hub = await screen.findByLabelText('수집과 데이터 상태');
+    expect(within(hub).getByText('2026-06-01 ~ 2026-06-07 (UTC)')).toBeTruthy();
+    expect(
+      within(hub).getByText('날짜 필터와 관계없이 최근 실행을 기준으로 표시합니다.')
+    ).toBeTruthy();
   });
 
   it('protects malicious diagnostics labels, errors, and action payloads in DOM text', async () => {
@@ -219,9 +237,10 @@ describe('desktop diagnostics hub renderer', () => {
     const { container } = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
-    const hub = await screen.findByLabelText('Desktop diagnostics hub');
+    const hub = await screen.findByLabelText('수집과 데이터 상태');
     expect(textOf(hub)).toContain('withheld label');
     expect(within(hub).queryByText(unsafe)).toBeNull();
+    expect(within(hub).queryByRole('button', { name: '수집 실패 원인 확인 명령 복사' })).toBeNull();
     expect(container.textContent).not.toContain(unsafe);
     assertDomTextPrivacy(textOf(hub));
   });

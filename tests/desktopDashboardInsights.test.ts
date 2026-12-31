@@ -183,6 +183,53 @@ describe('desktop dashboard insights and trends DTO', () => {
     });
   });
 
+  it('scopes insight pricing to the overlap of the UTC selection and the latest seven days', () => {
+    vi.setSystemTime(new Date('2026-07-20T00:00:00.000Z'));
+    const { budget, usageEvents, service } = createDashboardService();
+    budget.setThreshold({ scopeKind: 'monthly_total', thresholdUsd: 300 });
+    usageEvents.insertMany([
+      createTestEvent({
+        timestamp: '2026-07-15T12:00:00.000Z',
+        rawIdHash: 'recent-selected-known',
+        estimatedCostUsd: 205.24
+      }),
+      {
+        ...createTestEvent({
+          timestamp: '2026-07-10T12:00:00.000Z',
+          rawIdHash: 'older-selected-unknown'
+        }),
+        estimatedCostUsd: null
+      },
+      {
+        ...createTestEvent({
+          timestamp: '2026-07-18T12:00:00.000Z',
+          rawIdHash: 'recent-outside-selected-unknown'
+        }),
+        estimatedCostUsd: null
+      }
+    ]);
+    const filters = desktopDashboardFiltersSchema.parse({ from: '2026-07-10', to: '2026-07-15' });
+
+    const dashboard = service.buildDashboard({ filters });
+
+    expect(dashboard.totals).toMatchObject({ unknownCostEvents: 1, unknownCostTokens: 140 });
+    expect(dashboard.insights.cards.unknownPricingImpact).toEqual({
+      knownEstimatedCostUsd: 205.24,
+      unknownCostEvents: 0,
+      unknownCostTokens: 0,
+      unknownTokenShare: 0
+    });
+    expect(dashboard.insights.cards.budgetPressure).toMatchObject({
+      unknownCostEvents: 2,
+      unknownCostTokens: 280
+    });
+    expect(dashboard.trends.windows[0]?.totals.current).toMatchObject({
+      estimatedCostUsd: null,
+      unknownCostEvents: 1,
+      unknownCostTokens: 140
+    });
+  });
+
   it('rejects unsafe desktop insight labels through the central output-label schema', () => {
     const { service } = createDashboardService();
     const dashboard = service.buildDashboard();
