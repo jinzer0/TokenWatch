@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { type DesktopTheme, desktopThemes } from '../../../shared/appearanceContracts.js';
+import { useTokenDisplayPreference } from './TokenCount.js';
 
 const names: Record<DesktopTheme, string> = {
   graphite: 'Graphite',
@@ -21,6 +22,7 @@ const messages: Record<AppearanceStatus, string> = {
 };
 
 export const AppearanceSettings = (): ReactElement => {
+  const tokenDisplay = useTokenDisplayPreference();
   const [theme, setTheme] = useState<DesktopTheme>('graphite');
   const [status, setStatus] = useState<AppearanceStatus>('loading');
   const [open, setOpen] = useState(false);
@@ -73,7 +75,7 @@ export const AppearanceSettings = (): ReactElement => {
         setOpen(false);
       } else if (event.key === 'Tab') {
         const controls = Array.from(
-          dialog.current?.querySelectorAll<HTMLElement>('input:checked, button') ?? []
+          dialog.current?.querySelectorAll<HTMLElement>('input:checked, select, button') ?? []
         );
         const first = controls[0];
         const last = controls[controls.length - 1];
@@ -173,6 +175,29 @@ export const AppearanceSettings = (): ReactElement => {
                 <p className="appearance-status" role="status" aria-live="polite">
                   {messages[status]}
                 </p>
+                {tokenDisplay ? (
+                  <>
+                    <label className="appearance-token-format">
+                      <span>토큰 표시</span>
+                      <select
+                        value={tokenDisplay.format}
+                        onChange={(event) =>
+                          tokenDisplay.setFormat(
+                            event.currentTarget.value === 'compact' ? 'compact' : 'exact'
+                          )
+                        }
+                      >
+                        <option value="exact">상세 (100,003)</option>
+                        <option value="compact">축약 (100k)</option>
+                      </select>
+                    </label>
+                    {tokenDisplay.saveFailed ? (
+                      <p className="appearance-token-status" role="status">
+                        토큰 표시 형식은 이번 실행에만 적용됩니다.
+                      </p>
+                    ) : null}
+                  </>
+                ) : null}
                 <button className="settings-button" type="button" onClick={() => setOpen(false)}>
                   돌아가기
                 </button>

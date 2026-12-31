@@ -12,6 +12,7 @@ import { LocalCalendarSummary } from './LocalCalendarSummary.js';
 import { RecentScanRunsPanel } from './RecentScanRunsPanel.js';
 import { SessionMetricsPanel } from './SessionMetricsPanel.js';
 import { UsageHeadline, UsageSources } from './WorkspaceUsage.js';
+import { TokenCount } from './TokenCount.js';
 
 const Trend = ({
   dashboard,
@@ -34,7 +35,11 @@ const Trend = ({
         value: point.knownEstimatedCostUsd
       }))
     : dashboard.usageSeries.map((point) => ({
-        detail: `${formatCount(point.tokens)} 토큰 · 이벤트 ${formatCount(point.events)}개`,
+        detail: (
+          <>
+            <TokenCount value={point.tokens} /> 토큰 · 이벤트 {formatCount(point.events)}개
+          </>
+        ),
         key: point.key,
         value: point.tokens
       }));
@@ -91,11 +96,15 @@ export const OverviewContext = ({
         <dl className="workspace-calendar-compact">
           <div>
             <dt>오늘</dt>
-            <dd>{formatCount(dashboard.periodSummary.day.tokens)} 토큰</dd>
+            <dd>
+              <TokenCount value={dashboard.periodSummary.day.tokens} /> 토큰
+            </dd>
           </div>
           <div>
             <dt>이번 주</dt>
-            <dd>{formatCount(dashboard.periodSummary.week.tokens)} 토큰</dd>
+            <dd>
+              <TokenCount value={dashboard.periodSummary.week.tokens} /> 토큰
+            </dd>
           </div>
         </dl>
       </section>

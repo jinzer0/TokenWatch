@@ -9,6 +9,7 @@ import { ShareReportPanel } from './components/ShareReportPanel.js';
 import { Shell } from './components/Shell.js';
 import { EmptyRange, ErrorState, LoadingState, SetupState } from './components/StateCards.js';
 import { SubscriptionDashboard } from './components/SubscriptionDashboard.js';
+import { TokenDisplayProvider } from './components/TokenCount.js';
 import { UsageRecords } from './components/UsageRecords.js';
 import { useTokenWatchDashboard } from './hooks/useTokenWatchDashboard.js';
 import type { HealthView, WorkspaceView } from './types.js';
@@ -18,7 +19,7 @@ import './sessionFilters.css';
 import './subscriptions.css';
 import './workspace.css';
 
-export const App = (): ReactElement => {
+const DesktopWorkspace = (): ReactElement => {
   const [activeView, setActiveView] = useState<WorkspaceView>('overview');
   const [visitedQuotas, setVisitedQuotas] = useState(false);
   const [explorer, setExplorer] = useState<{
@@ -166,3 +167,9 @@ export const App = (): ReactElement => {
     </Shell>
   );
 };
+
+export const App = (): ReactElement => (
+  <TokenDisplayProvider>
+    <DesktopWorkspace />
+  </TokenDisplayProvider>
+);

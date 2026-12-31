@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
 
 import type { Dashboard } from '../types.js';
-import { formatCount, formatUsd } from '../utils/formatters.js';
+import { formatUsd } from '../utils/formatters.js';
+import { TokenCount } from './TokenCount.js';
 
 export const LocalCalendarSummary = ({
   summary
@@ -29,7 +30,9 @@ export const LocalCalendarSummary = ({
         ).map(([label, period]) => (
           <tr key={label}>
             <th scope="row">{label}</th>
-            <td>{formatCount(period.tokens)}</td>
+            <td>
+              <TokenCount value={period.tokens} />
+            </td>
             <td>
               {period.changePercent === null
                 ? '비교 기준 없음'

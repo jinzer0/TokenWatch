@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import type { BreakdownRow } from '../types.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import { TokenCount } from './TokenCount.js';
 
 export const BreakdownDrilldown = ({
   row
@@ -19,7 +20,9 @@ export const BreakdownDrilldown = ({
         <dl className="usage-detail-fields">
           <div>
             <dt>총 토큰</dt>
-            <dd>{formatCount(row.totalTokens)}</dd>
+            <dd>
+              <TokenCount value={row.totalTokens} />
+            </dd>
           </div>
           <div>
             <dt>이벤트</dt>
@@ -27,19 +30,27 @@ export const BreakdownDrilldown = ({
           </div>
           <div>
             <dt>입력 토큰</dt>
-            <dd>{formatCount(row.inputTokens)}</dd>
+            <dd>
+              <TokenCount value={row.inputTokens} />
+            </dd>
           </div>
           <div>
             <dt>출력 토큰</dt>
-            <dd>{formatCount(row.outputTokens)}</dd>
+            <dd>
+              <TokenCount value={row.outputTokens} />
+            </dd>
           </div>
           <div>
             <dt>캐시 토큰</dt>
-            <dd>{formatCount(row.cachedTokens)}</dd>
+            <dd>
+              <TokenCount value={row.cachedTokens} />
+            </dd>
           </div>
           <div>
             <dt>추론 토큰</dt>
-            <dd>{formatCount(row.reasoningTokens)}</dd>
+            <dd>
+              <TokenCount value={row.reasoningTokens} />
+            </dd>
           </div>
           <div>
             <dt>대표 모델</dt>
@@ -70,7 +81,7 @@ export const BreakdownDrilldown = ({
         {row.unknownCostEvents > 0 ? (
           <p className="usage-detail-coverage">
             가격 미확인 · 이벤트 {formatCount(row.unknownCostEvents)}건 · 토큰{' '}
-            {formatCount(row.unknownCostTokens)}개
+            <TokenCount value={row.unknownCostTokens} />개
           </p>
         ) : null}
       </div>
