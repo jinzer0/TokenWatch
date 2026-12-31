@@ -103,7 +103,15 @@ const DesktopWorkspace = (): ReactElement => {
                 />
               ) : null}
               {activeView === 'exports' ? (
-                <ShareReportPanel disabled={refreshing} filters={dashboard.filters} />
+                <ShareReportPanel
+                  disabled={refreshing || error !== null}
+                  disabledReason={
+                    error && !refreshing
+                      ? '현재 사용량 데이터를 확인한 뒤 파일을 저장할 수 있습니다.'
+                      : undefined
+                  }
+                  filters={dashboard.filters}
+                />
               ) : null}
               {activeView === 'daily' && dashboard.totals.events > 0 ? (
                 <>

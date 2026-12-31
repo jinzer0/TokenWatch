@@ -17,6 +17,7 @@ const DailyRecordTable = ({ days }: { readonly days: Dashboard['usageSeries'] })
   const offset = page * PAGE_SIZE;
   const end = Math.min(offset + PAGE_SIZE, days.length);
   const visibleDays = days.slice(days.length - end, days.length - offset).reverse();
+  const peakTokens = days.reduce((peak, day) => Math.max(peak, day.tokens), 0);
 
   return (
     <>
@@ -36,11 +37,23 @@ const DailyRecordTable = ({ days }: { readonly days: Dashboard['usageSeries'] })
           {visibleDays.map((day) => (
             <tr key={day.key}>
               <th scope="row">{formatSafeLabel(day.key)}</th>
-              <td>
-                <TokenCount value={day.tokens} />
+              <td className="usage-data-tokens">
+                <div className="usage-records-token-quantity">
+                  <span className="usage-records-bar" aria-hidden="true">
+                    <span
+                      className="usage-records-bar-fill"
+                      style={{
+                        inlineSize: `${peakTokens === 0 ? 0 : (day.tokens / peakTokens) * 100}%`
+                      }}
+                    />
+                  </span>
+                  <span>
+                    <TokenCount value={day.tokens} />
+                  </span>
+                </div>
               </td>
-              <td>{formatCount(day.events)}</td>
-              <td>
+              <td className="usage-data-events">{formatCount(day.events)}</td>
+              <td className="usage-data-cost">
                 {day.knownEstimatedCostUsd === null ? (
                   <span className="usage-cost-state">가격 미확인</span>
                 ) : (
@@ -84,7 +97,10 @@ export const UsageRecords = ({ dashboard }: { readonly dashboard: Dashboard }): 
     <div className="usage-data-sheet">
       <div className="usage-data-heading">
         <h3>날짜별 사용 내역</h3>
-        <span className="usage-data-count">{formatCount(dashboard.usageSeries.length)}일</span>
+        <div className="usage-records-meta">
+          {dashboard.usageSeries.length > 0 ? <span>막대는 기간 내 최대 총 토큰 대비</span> : null}
+          <span className="usage-data-count">{formatCount(dashboard.usageSeries.length)}일</span>
+        </div>
       </div>
       {dashboard.usageSeries.length === 0 ? (
         <p className="usage-data-empty">선택한 기간에 일별 기록이 없습니다.</p>

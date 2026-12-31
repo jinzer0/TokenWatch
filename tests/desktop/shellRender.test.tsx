@@ -138,7 +138,7 @@ describe('desktop renderer shell', () => {
 
     await openHealth('비용·예산');
     const diagnostics = screen.getByLabelText('Budget and pricing diagnostics panel');
-    expect(textOf(diagnostics)).toContain('Budget and pricing diagnostics');
+    expect(textOf(diagnostics)).toContain('비용 및 가격 진단');
     expect(textOf(diagnostics)).toContain('current month');
     expect(textOf(diagnostics)).toContain('$12.34');
     expect(textOf(diagnostics)).toContain('$10.00');

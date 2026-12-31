@@ -25,214 +25,281 @@
 }
 
 .subscription-dashboard {
+  --quota-panel: var(--panel, var(--raised));
+  --quota-accent-soft: var(
+    --accent-soft,
+    color-mix(in srgb, var(--accent) 12%, var(--quota-panel))
+  );
+  --quota-radius: var(--workspace-radius, 12px);
   color: var(--text);
   container-type: inline-size;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.subscription-heading,
-.subscription-detail-heading {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
+.subscription-toolbar {
+  align-items: start;
+  display: grid;
   gap: var(--space-3);
-  justify-content: space-between;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.subscription-heading {
-  align-items: center;
-  margin-bottom: var(--space-5);
+.subscription-providers {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.subscription-heading h2 {
-  font-size: clamp(1.35rem, 3cqi, 1.85rem);
-  letter-spacing: -0.025em;
-  margin: 0;
+.subscription-select {
+  background: var(--quota-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius, 8px);
+  color: var(--text);
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.subscription-select strong {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.subscription-select:hover {
+  background: var(--raised);
+  border-color: var(--accent);
+}
+
+.subscription-select[aria-pressed='true'] {
+  background: var(--quota-accent-soft);
+  border-color: var(--accent);
+}
+
+.subscription-provider-status {
+  align-items: baseline;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 0.82rem;
+  gap: 0.45em;
+}
+
+.subscription-provider-status::before {
+  align-self: center;
+  background: currentColor;
+  border-radius: 50%;
+  content: '';
+  flex: 0 0 0.42rem;
+  height: 0.42rem;
+}
+
+.subscription-provider-status[data-availability='available'] {
+  color: var(--positive, var(--accent));
+}
+
+.subscription-provider-status[data-availability='usage-blocked'],
+.subscription-provider-status[data-availability='error'],
+.subscription-failure {
+  color: var(--danger, var(--shortage));
+}
+
+.subscription-provider-status[data-availability='unsupported']::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 .subscription-refresh {
   align-items: center;
+  align-self: center;
+  background: var(--quota-panel);
+  border-radius: var(--control-radius, 8px);
   display: inline-flex;
   font-size: 0.85rem;
   gap: var(--space-2);
-  margin-inline-start: auto;
+  min-height: 36px;
 }
 
 .subscription-refresh svg {
   flex: none;
 }
 
-.subscription-providers {
-  border-block: 1px solid var(--line);
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.subscription-select {
-  align-items: baseline;
-  background: transparent;
-  border: 0;
-  color: var(--text);
-  cursor: pointer;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  justify-content: space-between;
-  min-height: 46px;
-  min-width: 0;
-  padding: var(--space-3) var(--space-4);
-  position: relative;
-  text-align: left;
-}
-
-.subscription-select + .subscription-select {
-  border-inline-start: 1px solid var(--line);
-}
-
-.subscription-select:hover,
-.subscription-select[aria-pressed='true'] {
-  background: var(--raised);
-}
-
-.subscription-select[aria-pressed='true'] {
-  color: var(--accent);
-}
-
-.subscription-select[aria-pressed='true']::after {
-  background: var(--accent);
-  bottom: -1px;
-  content: '';
-  height: 2px;
-  inset-inline: var(--space-4);
-  position: absolute;
-}
-
-.subscription-select:focus-visible {
-  outline-offset: -3px;
-}
-
-.subscription-provider-status,
-.subscription-cached,
-.subscription-window-source,
-.subscription-window-reset,
-.subscription-history,
-.subscription-empty {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.subscription-provider-status[data-availability='usage-blocked'],
-.subscription-provider-status[data-availability='error'],
-.subscription-failure {
-  color: var(--shortage);
-}
-
 .subscription-notice {
-  font-size: 0.9rem;
-  margin-bottom: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius, 8px);
+  font-size: 0.88rem;
+  margin-block: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
 }
 
 .subscription-detail {
-  margin-top: var(--space-6);
+  margin-block-start: var(--space-5);
 }
 
-.subscription-detail-heading {
-  margin-bottom: var(--space-3);
+.subscription-provider-detail {
+  background: var(--quota-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--quota-radius);
+  padding: var(--space-5) var(--space-6);
 }
 
-.subscription-detail h3 {
-  font-size: 1.1rem;
+.subscription-detail-heading,
+.subscription-detail-states,
+.subscription-window-reading {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.subscription-detail-heading,
+.subscription-window-reading {
+  justify-content: space-between;
+}
+
+.subscription-detail-heading h3 {
+  color: var(--text);
+  font-size: 1.4rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.subscription-detail-states .subscription-provider-status {
+  font-size: 0.88rem;
+}
+
+.subscription-cached {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding: 1px var(--space-2);
+}
+
+.subscription-detail-message {
+  color: var(--muted);
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+  max-inline-size: 65ch;
+}
+
+.subscription-detail-message time {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.subscription-windows-heading {
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 650;
+  margin-block: var(--space-6) var(--space-3);
 }
 
 .subscription-windows {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .subscription-window {
-  align-items: start;
-  border-top: 1px solid var(--line);
-  column-gap: var(--space-4);
+  align-content: start;
+  background: var(--quota-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--quota-radius);
   display: grid;
   font-variant-numeric: tabular-nums;
-  grid-template-columns: minmax(5rem, 0.6fr) minmax(9rem, 1.5fr) minmax(9rem, 1fr);
-  padding-block: var(--space-3);
-  row-gap: var(--space-2);
-}
-
-.subscription-window:last-child {
-  border-bottom: 1px solid var(--line);
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
 }
 
 .subscription-window-period {
-  font-weight: 550;
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 650;
+  margin: 0;
 }
 
 .subscription-window-remaining {
   color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 
 .subscription-window-remaining[data-known='true'] {
   color: var(--text);
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
-.subscription-window-remaining strong {
-  font-weight: 650;
+.subscription-window-remaining[data-empty='true'] {
+  color: var(--cost, var(--shortage));
 }
 
-.subscription-window progress {
-  accent-color: var(--accent);
+.subscription-window meter {
   appearance: none;
-  background: var(--track);
-  border: 0;
-  border-radius: 999px;
   display: block;
-  height: 5px;
-  margin-top: var(--space-2);
-  max-width: 22rem;
-  overflow: hidden;
+  height: 0.6rem;
   width: 100%;
 }
 
-.subscription-window progress::-webkit-progress-bar {
+.subscription-window meter::-webkit-meter-bar {
   background: var(--track);
+  border: 0;
   border-radius: 999px;
 }
 
-.subscription-window progress::-webkit-progress-value {
+.subscription-window meter::-webkit-meter-optimum-value {
   background: var(--accent);
   border-radius: 999px;
 }
 
-.subscription-window progress::-moz-progress-bar {
+.subscription-window meter::-moz-meter-bar {
   background: var(--accent);
   border-radius: 999px;
 }
 
 .subscription-window-reset {
-  text-align: right;
+  color: var(--muted);
+  font-size: 0.86rem;
 }
 
-.subscription-window-reset time {
-  display: grid;
-  gap: var(--space-1);
+.subscription-window-reset time,
+.subscription-window-source,
+.subscription-history {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
 }
 
 .subscription-window-reset time span:first-child {
   color: var(--text);
+  font-weight: 550;
+}
+
+.subscription-window-source,
+.subscription-history {
+  color: var(--muted);
+  font-size: 0.79rem;
 }
 
 .subscription-window-source {
-  grid-column: 2 / -1;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--space-2);
 }
 
 .subscription-history {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  margin-top: var(--space-3);
+  margin-block-start: var(--space-3);
 }
 
 .subscription-history span {
@@ -240,30 +307,30 @@
   font-weight: 550;
 }
 
-@container (max-width: 35rem) {
+@container (max-width: 36rem) {
+  .subscription-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .subscription-refresh {
+    justify-self: end;
+  }
+
   .subscription-select {
-    display: grid;
-    justify-content: start;
     padding-inline: var(--space-3);
   }
 
-  .subscription-select[aria-pressed='true']::after {
-    inset-inline: var(--space-3);
+  .subscription-provider-detail {
+    padding-inline: var(--space-4);
+  }
+}
+
+@media (forced-colors: active) {
+  .subscription-select[aria-pressed='true'] {
+    border-color: Highlight;
   }
 
-  .subscription-window {
-    column-gap: var(--space-3);
-    grid-template-columns: minmax(4.25rem, 0.65fr) minmax(0, 1fr);
-  }
-
-  .subscription-window-reset {
-    grid-column: 2;
-    text-align: left;
-  }
-
-  .subscription-window-reset time {
-    column-gap: var(--space-2);
-    display: flex;
-    flex-wrap: wrap;
+  .subscription-window meter {
+    appearance: auto;
   }
 }

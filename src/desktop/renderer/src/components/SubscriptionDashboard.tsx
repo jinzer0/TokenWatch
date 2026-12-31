@@ -63,7 +63,6 @@ const LOCAL_DATE = new Intl.DateTimeFormat('ko-KR', {
   hour: '2-digit',
   minute: '2-digit'
 });
-const LOCAL_TIME = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit' });
 const PERCENT = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
 
 const remainingLabel = (percent: number): string => {
@@ -82,18 +81,34 @@ const windowLabel = (seconds: number | null): string => {
 };
 
 const ResetTime = ({ date, now }: { date: string; now: number }): ReactElement => {
-  const minutes = Math.max(0, Math.ceil((Date.parse(date) - now) / 60_000));
-  const relative =
-    minutes >= 1440
-      ? `${Math.floor(minutes / 1440)}일 후`
-      : minutes >= 60
-        ? `${Math.floor(minutes / 60)}시간 후`
-        : `${minutes}분 후`;
-  const exact = EXACT_DATE.format(new Date(date));
+  const value = new Date(date);
+  const minutes = Math.ceil((value.getTime() - now) / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const countdown = [];
+  if (hours >= 24) countdown.push(`${Math.floor(hours / 24)}일`);
+  if (hours % 24 > 0) countdown.push(`${hours % 24}시간`);
+  if (hours < 24 && minutes % 60 > 0) countdown.push(`${minutes % 60}분`);
+  const exact = EXACT_DATE.format(value);
   return (
     <time dateTime={date} title={exact} aria-label={`리셋 ${exact}`}>
-      <span>리셋 {relative}</span>
-      <span>{LOCAL_DATE.format(new Date(date))}</span>
+      <span>리셋 {countdown.join(' ')} 후</span>
+      <span>{LOCAL_DATE.format(value)}</span>
+    </time>
+  );
+};
+
+const ObservationTime = ({
+  date,
+  label
+}: {
+  readonly date: string;
+  readonly label: string;
+}): ReactElement => {
+  const value = new Date(date);
+  const exact = EXACT_DATE.format(value);
+  return (
+    <time dateTime={date} title={exact} aria-label={`${label} ${exact}`}>
+      {label} {LOCAL_DATE.format(value)}
     </time>
   );
 };
@@ -114,18 +129,33 @@ const QuotaWindow = ({
   const known =
     !expired && percent !== null && Number.isFinite(percent) && percent >= 0 && percent <= 100;
   const label = windowLabel(quota.windowSeconds);
-  const received = new Date(quota.receivedAt);
-  const exactReceipt = EXACT_DATE.format(received);
+  const remaining = expired
+    ? '리셋 후 갱신 대기'
+    : known
+      ? remainingLabel(percent)
+      : '한도 확인 필요';
 
   return (
     <li className="subscription-window">
-      <strong className="subscription-window-period">{label}</strong>
-      <div className="subscription-window-remaining" data-known={known}>
-        <strong>
-          {expired ? '리셋 후 갱신 대기' : known ? remainingLabel(percent) : '한도 확인 필요'}
+      <div className="subscription-window-reading">
+        <h5 className="subscription-window-period">{label}</h5>
+        <strong
+          className="subscription-window-remaining"
+          data-known={known}
+          data-empty={known && percent === 0}
+        >
+          {remaining}
         </strong>
-        {known ? <progress max={100} value={percent} aria-label={`${label} 남은 한도`} /> : null}
       </div>
+      {known ? (
+        <meter
+          min={0}
+          max={100}
+          value={percent}
+          aria-label={`${label} 남은 한도`}
+          aria-valuetext={remaining}
+        />
+      ) : null}
       {!expired ? (
         <div className="subscription-window-reset">
           {quota.resetAt !== null ? (
@@ -135,14 +165,15 @@ const QuotaWindow = ({
           )}
         </div>
       ) : null}
-      <p className="subscription-window-source">
-        {quota.sourceObservedAt === null ? '원본 시각 미확인' : '원본 관측 있음'}
-        {' · '}
-        <time dateTime={quota.receivedAt} title={exactReceipt} aria-label={`조회 ${exactReceipt}`}>
-          조회 {LOCAL_TIME.format(received)}
-        </time>
-        {quota.freshness === 'stale' && !cached ? ' · 오래된 조회' : null}
-      </p>
+      <div className="subscription-window-source">
+        {quota.sourceObservedAt === null ? (
+          <span>원본 시각 미확인</span>
+        ) : (
+          <ObservationTime date={quota.sourceObservedAt} label="원본 관측" />
+        )}
+        <ObservationTime date={quota.receivedAt} label="조회" />
+        {quota.freshness === 'stale' && !cached ? <span>오래된 조회</span> : null}
+      </div>
     </li>
   );
 };
@@ -176,11 +207,37 @@ export const SubscriptionDashboard = ({
   }, []);
   const selected = snapshot?.providers.find((card) => card.provider === selectedProvider);
   const hasWindows = Boolean(selected?.windows.length);
+  const pendingStatus = loading ? '조회 중' : '조회 불가';
+  const selectedStatus = selected ? STATUS[selected.availability] : pendingStatus;
+  const failed = selected !== undefined && selected.failure !== 'none';
 
   return (
     <section className="subscription-dashboard" aria-labelledby={headingId ?? 'subscription-title'}>
-      <header className="subscription-heading">
-        {headingId === undefined ? <h2 id="subscription-title">구독 한도</h2> : null}
+      {headingId === undefined ? <h2 id="subscription-title">구독 한도</h2> : null}
+      <div className="subscription-toolbar">
+        <div className="subscription-providers" role="group" aria-label="구독 공급자">
+          {PROVIDERS.map((provider) => {
+            const card = snapshot?.providers.find((item) => item.provider === provider);
+            return (
+              <button
+                className="subscription-select"
+                type="button"
+                key={provider}
+                aria-controls="subscription-detail"
+                aria-pressed={selectedProvider === provider}
+                onClick={() => setSelectedProvider(provider)}
+              >
+                <strong>{NAMES[provider]}</strong>
+                <span
+                  className="subscription-provider-status"
+                  data-availability={card?.availability}
+                >
+                  {card ? STATUS[card.availability] : pendingStatus}
+                </span>
+              </button>
+            );
+          })}
+        </div>
         <button
           className="refresh-button subscription-refresh"
           type="button"
@@ -202,7 +259,7 @@ export const SubscriptionDashboard = ({
           </svg>
           {refreshing ? 'Codex 한도 갱신 중' : 'Codex 한도 갱신'}
         </button>
-      </header>
+      </div>
       {error ? (
         <p role="status" className="subscription-notice subscription-failure">
           {error}
@@ -211,45 +268,47 @@ export const SubscriptionDashboard = ({
       {snapshot?.storage === 'unavailable' ? (
         <p className="subscription-notice subscription-failure">구독 기록 저장 불가</p>
       ) : null}
-      <div className="subscription-providers" role="group" aria-label="구독 공급자">
-        {PROVIDERS.map((provider) => {
-          const card = snapshot?.providers.find((item) => item.provider === provider);
-          return (
-            <button
-              className="subscription-select"
-              type="button"
-              key={provider}
-              aria-controls="subscription-detail"
-              aria-pressed={selectedProvider === provider}
-              onClick={() => setSelectedProvider(provider)}
-            >
-              <strong>{NAMES[provider]}</strong>
-              {card ? (
-                <span
-                  className="subscription-provider-status"
-                  data-availability={card.availability}
-                >
-                  {STATUS[card.availability]}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
       <section
         className="subscription-detail"
         id="subscription-detail"
         aria-label={`${NAMES[selectedProvider]} 구독 상세`}
       >
-        <div className="subscription-detail-heading">
-          <h3>남은 한도</h3>
-          {selected?.cached && hasWindows ? <p className="subscription-cached">지난 조회</p> : null}
+        <div className="subscription-provider-detail">
+          <header className="subscription-detail-heading">
+            <h3>{NAMES[selectedProvider]}</h3>
+            <div className="subscription-detail-states">
+              <span
+                className="subscription-provider-status"
+                data-availability={selected?.availability}
+              >
+                {selectedStatus}
+              </span>
+              {selected?.cached && hasWindows ? (
+                <span className="subscription-cached">지난 조회</span>
+              ) : null}
+            </div>
+          </header>
+          {failed ? (
+            <div className="subscription-detail-message">
+              <p>{failureMessage(selected)}</p>
+              {selected.lastAttemptAt !== null ? (
+                <ObservationTime date={selected.lastAttemptAt} label="마지막 조회 시도" />
+              ) : null}
+            </div>
+          ) : null}
+          {!hasWindows && !failed ? (
+            <p className="subscription-detail-message">
+              {loading
+                ? '구독 한도를 불러오는 중입니다'
+                : error && selectedProvider === 'codex'
+                  ? 'Codex 한도 갱신으로 다시 확인할 수 있습니다'
+                  : '표시할 한도가 없습니다'}
+            </p>
+          ) : null}
         </div>
-        {selected && selected.failure !== 'none' ? (
-          <p className="subscription-notice subscription-failure">{failureMessage(selected)}</p>
-        ) : null}
         {selected && hasWindows ? (
           <>
+            <h4 className="subscription-windows-heading">남은 한도</h4>
             <ul className="subscription-windows">
               {selected.windows.map((quota) => (
                 <QuotaWindow
@@ -266,15 +325,6 @@ export const SubscriptionDashboard = ({
               </p>
             ) : null}
           </>
-        ) : null}
-        {!hasWindows && (!selected || selected.failure === 'none') ? (
-          <p className="subscription-empty">
-            {loading
-              ? '구독 한도를 불러오는 중입니다'
-              : error && selectedProvider === 'codex'
-                ? 'Codex 한도 갱신으로 다시 확인할 수 있습니다'
-                : '표시할 한도가 없습니다'}
-          </p>
         ) : null}
       </section>
     </section>

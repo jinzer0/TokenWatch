@@ -3,19 +3,16 @@ import { useLayoutEffect, useRef } from 'react';
 
 import type { DashboardDatabaseStatus, WorkspaceView } from '../types.js';
 import { formatDateTime } from '../utils/formatters.js';
+import { WorkspaceIcon } from './WorkspaceIcon.js';
 
-const destinations = [
-  { id: 'overview', label: '사용량 개요', icon: 'M3 18h18M5 14l4-4 4 2 6-7' },
-  {
-    id: 'breakdowns',
-    label: '도구·모델',
-    icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'
-  },
-  { id: 'daily', label: '일별 기록', icon: 'M4 19h16M6 15v-4m6 4V5m6 10V8' },
-  { id: 'quotas', label: '구독 한도', icon: 'M4 17a8 8 0 1 1 16 0H4Zm8 0 4-6' },
-  { id: 'health', label: '데이터 진단', icon: 'M3 12h4l3-7 4 14 3-7h4' },
-  { id: 'exports', label: '보고서 저장', icon: 'M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5' }
-] as const satisfies readonly { id: WorkspaceView; label: string; icon: string }[];
+const destinations: readonly { id: WorkspaceView; label: string }[] = [
+  { id: 'overview', label: '사용량 개요' },
+  { id: 'breakdowns', label: '도구·모델' },
+  { id: 'daily', label: '일별 기록' },
+  { id: 'quotas', label: '구독 한도' },
+  { id: 'health', label: '데이터 진단' },
+  { id: 'exports', label: '보고서 저장' }
+];
 
 const databaseLabels = {
   ready: '로컬 데이터 연결됨',
@@ -64,7 +61,12 @@ export const Shell = ({
     <div className="app-shell">
       <section className="dashboard-frame" aria-labelledby="desktop-shell-title">
         <header className="app-header">
-          <h1 id="desktop-shell-title">TokenWatch</h1>
+          <div className="workspace-brand">
+            <span aria-hidden="true" className="workspace-brand-mark">
+              <WorkspaceIcon name="health" />
+            </span>
+            <h1 id="desktop-shell-title">TokenWatch</h1>
+          </div>
           <div className="header-actions">
             {activeView !== 'quotas' ? (
               <button
@@ -73,9 +75,7 @@ export const Shell = ({
                 disabled={loading || refreshing}
                 onClick={onRefresh}
               >
-                <svg aria-hidden="true" viewBox="0 0 24 24">
-                  <path d="M20 11a8 8 0 0 0-14-5L4 8m0-5v5h5m-5 5a8 8 0 0 0 14 5l2-2m0 5v-5h-5" />
-                </svg>
+                <WorkspaceIcon name="refresh" />
                 {refreshing ? '새로고침 중' : '로컬 데이터 새로고침'}
               </button>
             ) : null}
@@ -93,10 +93,9 @@ export const Shell = ({
                   onClick={() => onViewChange(view.id)}
                   type="button"
                 >
-                  <svg aria-hidden="true" viewBox="0 0 24 24">
-                    <path d={view.icon} />
-                  </svg>
+                  <WorkspaceIcon name={view.id} />
                   <span>{view.label}</span>
+                  {activeView === view.id ? <WorkspaceIcon name="chevron" /> : null}
                 </button>
               ))}
             </nav>

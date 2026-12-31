@@ -242,7 +242,15 @@ describe('desktop share report panel', () => {
     for (const radio of screen.getAllByRole('radio')) expect(radio.matches(':disabled')).toBe(true);
     expect(statusText()).toContain('저장 창에서 파일 이름과 위치를 선택하세요.');
 
+    const unavailable = '현재 사용량 데이터를 확인한 뒤 파일을 저장할 수 있습니다.';
+    rerender(<ShareReportPanel disabled disabledReason={unavailable} filters={allDates} />);
+    expect(statusText()).toContain('저장 창에서 파일 이름과 위치를 선택하세요.');
+
     pendingExport.resolve(saved('png'));
+    await waitFor(() => expect(statusText()).toBe(unavailable));
+    expect(screen.getByRole('button', { name: '파일로 저장' })).toHaveProperty('disabled', true);
+
+    rerender(<ShareReportPanel disabled={false} filters={allDates} />);
     await waitFor(() => expect(statusText()).toContain('4,096바이트'));
     expect(screen.getByRole('button', { name: '파일로 저장' })).toHaveProperty('disabled', false);
     expect(exportReport).toHaveBeenCalledTimes(1);

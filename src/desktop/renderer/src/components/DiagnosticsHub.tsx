@@ -5,6 +5,8 @@ import { formatCount, formatDateTime, formatDurationMs } from '../utils/formatte
 import { formatSafeLabel } from '../utils/privacyLabels.js';
 import { TokenCount } from './TokenCount.js';
 
+import '../diagnostics.css';
+
 type DiagnosticsHubDto = Dashboard['diagnosticsHub'];
 type DiagnosticsAction = DiagnosticsHubDto['recommendedActions'][number];
 type FilterState = Dashboard['filters'];
@@ -14,7 +16,7 @@ type Detail = {
   readonly value: ReactNode;
 };
 
-type TileTone = 'normal' | 'warning' | 'error';
+type TileTone = 'neutral' | 'positive' | 'warning' | 'error';
 
 type Tile = {
   readonly title: string;
@@ -35,6 +37,12 @@ const actionLabels = {
   'set-budget-threshold': 'Set a budget threshold'
 } as const satisfies Record<DiagnosticsAction['code'], string>;
 
+const actionPriority = {
+  high: { label: '우선 확인', tone: 'error' },
+  medium: { label: '확인', tone: 'warning' },
+  low: { label: '참고', tone: 'neutral' }
+} as const satisfies Record<DiagnosticsAction['priority'], { label: string; tone: TileTone }>;
+
 const statusTone = (status: string): TileTone => {
   if (['failed', 'failing', 'over'].includes(status)) return 'error';
   if (
@@ -42,16 +50,16 @@ const statusTone = (status: string): TileTone => {
       'interrupted',
       'warnings',
       'unknown-costs',
-      'not-configured',
       'unknown-costs-present',
       'missing-session-metadata',
-      'needs-labels',
-      'no-runs'
+      'needs-labels'
     ].includes(status)
   ) {
     return 'warning';
   }
-  return 'normal';
+  return ['ready', 'completed', 'healthy', 'complete', 'ok', 'active', 'labeled'].includes(status)
+    ? 'positive'
+    : 'neutral';
 };
 
 const formatNullableDate = (value: string | null): string =>
@@ -79,7 +87,7 @@ const databaseTile = (hub: DiagnosticsHubDto): Tile => ({
 });
 
 const latestScanTile = (hub: DiagnosticsHubDto): Tile => ({
-  title: `Latest scan ${hub.latestScan.status}`,
+  title: 'Latest scan',
   status: hub.latestScan.status,
   detail:
     hub.latestScan.status === 'none'
@@ -97,7 +105,7 @@ const latestScanTile = (hub: DiagnosticsHubDto): Tile => ({
 });
 
 const sourceHealthTile = (hub: DiagnosticsHubDto): Tile => ({
-  title: `Source health ${hub.sourceHealth.status}`,
+  title: 'Source health',
   status: hub.sourceHealth.status,
   detail:
     hub.sourceHealth.status === 'failing'
@@ -113,7 +121,7 @@ const sourceHealthTile = (hub: DiagnosticsHubDto): Tile => ({
 });
 
 const pricingTile = (hub: DiagnosticsHubDto): Tile => ({
-  title: `Pricing ${hub.pricingSummary.status}`,
+  title: 'Pricing',
   status: hub.pricingSummary.status,
   detail:
     hub.pricingSummary.status === 'unknown-costs'
@@ -135,7 +143,7 @@ const pricingTile = (hub: DiagnosticsHubDto): Tile => ({
 });
 
 const budgetTile = (hub: DiagnosticsHubDto): Tile => ({
-  title: `Budget ${hub.budgetSummary.status}`,
+  title: 'Budget',
   status: hub.budgetSummary.status,
   detail:
     hub.budgetSummary.status === 'not-configured'
@@ -150,7 +158,7 @@ const budgetTile = (hub: DiagnosticsHubDto): Tile => ({
 });
 
 const sessionTile = (hub: DiagnosticsHubDto): Tile => ({
-  title: `Session metadata ${hub.sessionSummary.status}`,
+  title: 'Session metadata',
   status: hub.sessionSummary.status,
   detail:
     hub.sessionSummary.status === 'missing-session-metadata'
@@ -169,7 +177,7 @@ const sessionTile = (hub: DiagnosticsHubDto): Tile => ({
 });
 
 const projectTile = (hub: DiagnosticsHubDto): Tile => ({
-  title: `Project labels ${hub.projectSummary.status}`,
+  title: 'Project labels',
   status: hub.projectSummary.status,
   detail:
     hub.projectSummary.status === 'needs-labels'
@@ -192,7 +200,7 @@ const privacyTile = (hub: DiagnosticsHubDto): Tile => ({
   status: hub.privacy.sanitized ? 'sanitized' : 'protected',
   detail:
     'Renderer receives sanitized DTO only; local locations, logs, SQL, stacks, and records stay out.',
-  tone: 'normal',
+  tone: 'neutral',
   details: [
     { label: 'Boundary', value: formatSafeLabel(hub.privacy.boundaryCopyKey) },
     { label: 'Renderer payload', value: 'sanitized DTO only' }
@@ -211,10 +219,16 @@ const tilesFor = (hub: DiagnosticsHubDto): readonly Tile[] => [
 ];
 
 const DiagnosticsTile = ({ tile }: { readonly tile: Tile }): ReactElement => (
-  <article className={`diagnostics-hub-tile ${tile.tone}`}>
-    <p>{tile.title}</p>
-    <strong>{tile.status}</strong>
-    <span>{tile.detail}</span>
+  <section className="detail-status-row">
+    <div className="detail-status-copy">
+      <h3>
+        {tile.title}{' '}
+        <span className="detail-badge" data-tone={tile.tone}>
+          {tile.status}
+        </span>
+      </h3>
+      <p>{tile.detail}</p>
+    </div>
     <dl className="diagnostics-hub-fields">
       {tile.details.map((detail) => (
         <div key={detail.label}>
@@ -223,12 +237,17 @@ const DiagnosticsTile = ({ tile }: { readonly tile: Tile }): ReactElement => (
         </div>
       ))}
     </dl>
-  </article>
+  </section>
 );
 
 const ActionRow = ({ action }: { readonly action: DiagnosticsAction }): ReactElement => (
-  <li className={`diagnostics-action ${action.priority}`}>
-    <span>{actionLabels[action.code]}</span>
+  <li>
+    <div className="detail-action-title">
+      <span>{actionLabels[action.code]}</span>
+      <span className="detail-badge" data-tone={actionPriority[action.priority].tone}>
+        {actionPriority[action.priority].label}
+      </span>
+    </div>
     <code>{formatSafeLabel(action.command)}</code>
   </li>
 );
@@ -236,21 +255,13 @@ const ActionRow = ({ action }: { readonly action: DiagnosticsAction }): ReactEle
 export const DiagnosticsHub = ({ dashboard }: { readonly dashboard: Dashboard }): ReactElement => {
   const hub = dashboard.diagnosticsHub;
   return (
-    <article className="analytics-card diagnostics-hub-card" aria-label="Desktop diagnostics hub">
-      <div className="chart-heading">
-        <div>
-          <p className="eyebrow">Diagnostics</p>
-          <h2>Actionable diagnostics hub</h2>
-        </div>
+    <article className="analytics-card detail-panel" aria-label="Desktop diagnostics hub">
+      <div className="detail-heading">
+        <h2>수집과 데이터 상태</h2>
         <span>{filterSummary(dashboard.filters)}</span>
       </div>
-      <div className="diagnostics-hub-grid">
-        {tilesFor(hub).map((tile) => (
-          <DiagnosticsTile key={tile.title} tile={tile} />
-        ))}
-      </div>
-      <section className="diagnostics-actions" aria-label="Diagnostics recommended CLI actions">
-        <div className="breakdown-section-heading">
+      <section className="detail-actions" aria-label="Diagnostics recommended CLI actions">
+        <div className="detail-heading">
           <h3>Recommended CLI actions</h3>
           <span>{`${formatCount(hub.recommendedActions.length)} actions`}</span>
         </div>
@@ -264,6 +275,11 @@ export const DiagnosticsHub = ({ dashboard }: { readonly dashboard: Dashboard })
           </ul>
         )}
       </section>
+      <div className="detail-status-list">
+        {tilesFor(hub).map((tile) => (
+          <DiagnosticsTile key={tile.title} tile={tile} />
+        ))}
+      </div>
     </article>
   );
 };

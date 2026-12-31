@@ -5,6 +5,8 @@ import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
 import { TokenCount } from './TokenCount.js';
 
+import '../diagnostics.css';
+
 type Insights = Dashboard['insights'];
 type CostDriverCandidate = Insights['costDriverCandidates'][number];
 type RatioMetric = Insights['cards']['cacheHitRatio'];
@@ -138,21 +140,23 @@ const metricLabel = (window: TrendCard['window'], metric: TrendMetric): string =
   `${window} ${formatSafeLabel(metric)}`;
 
 const SummaryTile = ({ detail, label, tone = 'normal', value }: InsightCard): ReactElement => (
-  <article className={tone === 'warning' ? 'summary-card warning' : 'summary-card'}>
-    <p>{label}</p>
-    <strong>{value}</strong>
-    <span>{detail}</span>
-  </article>
+  <div>
+    <dt>{label}</dt>
+    <dd data-tone={tone}>{value}</dd>
+    <dd className="detail-metric-caption">{detail}</dd>
+  </div>
 );
 
 const TrendTile = ({ card }: { readonly card: TrendCard }): ReactElement => (
-  <article className={card.direction === 'unknown' ? 'summary-card warning' : 'summary-card'}>
-    <p>{metricLabel(card.window, card.metric)}</p>
-    <strong>{formatDirection(card.direction, card.deltaPercent)}</strong>
-    <span>
-      {formatMetricValue(card)}; {formatSafeLabel(card.label)}
-    </span>
-  </article>
+  <div>
+    <dt>{metricLabel(card.window, card.metric)}</dt>
+    <dd data-tone={card.direction === 'unknown' ? 'warning' : 'neutral'}>
+      {formatDirection(card.direction, card.deltaPercent)}
+    </dd>
+    <dd className="detail-metric-caption">
+      {formatMetricValue(card)} · {formatSafeLabel(card.label)}
+    </dd>
+  </div>
 );
 
 const TrendRowSummary = ({ row }: { readonly row: TrendRow }): ReactElement => (
@@ -174,15 +178,12 @@ export const InsightsTrendPanel = ({
   const rows = trendRows(dashboard.trends.windows);
 
   return (
-    <article className="analytics-card summary-card-panel" aria-label="Insights and trends panel">
-      <div className="chart-heading">
-        <div>
-          <p className="eyebrow">Insights / Trends</p>
-          <h2>Read-only optimization signals</h2>
-        </div>
-        <span>{formatSafeLabel(dashboard.trends.label)}</span>
+    <article className="analytics-card detail-panel" aria-label="Insights and trends panel">
+      <div className="detail-heading">
+        <h2>사용 패턴과 기간 비교</h2>
+        <span>{formatSafeLabel(dashboard.insights.window)}</span>
       </div>
-      <div className="summary-grid">
+      <dl className="detail-metrics detail-metrics-insights">
         {insightCards(dashboard.insights).map((card) => (
           <SummaryTile
             detail={card.detail}
@@ -192,16 +193,30 @@ export const InsightsTrendPanel = ({
             value={card.value}
           />
         ))}
-        {cards.map((card) => (
-          <TrendTile key={`${card.window}-${card.metric}`} card={card} />
-        ))}
-      </div>
-      {cards.length === 0 ? (
-        <div className="diagnostics-empty">No all-events rolling trend windows available</div>
-      ) : null}
+      </dl>
+      <section className="detail-subsection">
+        <div className="detail-heading">
+          <h3>기간 비교</h3>
+          <span>{formatSafeLabel(dashboard.trends.label)}</span>
+        </div>
+        {cards.length > 0 ? (
+          <dl className="detail-metrics detail-metrics-insights">
+            {cards.map((card) => (
+              <TrendTile key={`${card.window}-${card.metric}`} card={card} />
+            ))}
+          </dl>
+        ) : (
+          <p className="detail-empty">No all-events rolling trend windows available</p>
+        )}
+      </section>
       {rows.length > 0 ? (
-        <div className="breakdown-table-wrap diagnostics-table-wrap" aria-label="Top trend movers">
-          <table className="breakdown-table diagnostics-table">
+        <div
+          className="detail-table-scroll"
+          role="region"
+          tabIndex={0}
+          aria-label="Top trend movers"
+        >
+          <table className="detail-table">
             <thead>
               <tr>
                 <th scope="col">Label</th>

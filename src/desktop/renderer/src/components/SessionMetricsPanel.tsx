@@ -5,6 +5,8 @@ import { formatCount, formatDateTime, formatDurationMs, formatUsd } from '../uti
 import { formatSafeLabel } from '../utils/privacyLabels.js';
 import { TokenCount } from './TokenCount.js';
 
+import '../diagnostics.css';
+
 type SessionInterval = Dashboard['sessionIntervals'][number];
 
 const metricCards = (dashboard: Dashboard) =>
@@ -45,26 +47,26 @@ const SessionRow = ({ session }: { readonly session: SessionInterval }): ReactEl
     <td>{formatDateTime(session.startedAt)}</td>
     <td>{formatDateTime(session.endedAt)}</td>
     <td>{formatDateTime(session.lastSeen)}</td>
-    <td>{formatCount(session.events)}</td>
-    <td>{formatCount(session.messageCount)}</td>
-    <td>
+    <td className="detail-number">{formatCount(session.events)}</td>
+    <td className="detail-number">{formatCount(session.messageCount)}</td>
+    <td className="detail-number">
       <TokenCount value={session.inputTokens} />
     </td>
-    <td>
+    <td className="detail-number">
       <TokenCount value={session.outputTokens} />
     </td>
-    <td>
+    <td className="detail-number">
       <TokenCount value={session.cachedTokens} />
     </td>
-    <td>
+    <td className="detail-number">
       <TokenCount value={session.reasoningTokens} />
     </td>
-    <td>
+    <td className="detail-number">
       <TokenCount value={session.totalTokens} />
     </td>
-    <td>{formatUsd(session.estimatedCostUsd)}</td>
-    <td>{formatDurationMs(session.activeDurationMs)}</td>
-    <td>{formatDurationMs(session.wallDurationMs)}</td>
+    <td className="detail-number">{formatUsd(session.estimatedCostUsd)}</td>
+    <td className="detail-number">{formatDurationMs(session.activeDurationMs)}</td>
+    <td className="detail-number">{formatDurationMs(session.wallDurationMs)}</td>
   </tr>
 );
 
@@ -73,28 +75,27 @@ export const SessionMetricsPanel = ({
 }: {
   readonly dashboard: Dashboard;
 }): ReactElement => (
-  <article className="analytics-card session-card" aria-label="Session metrics panel">
-    <div className="chart-heading">
-      <div>
-        <p className="eyebrow">Sessions</p>
-        <h2>Hashed session intervals</h2>
-      </div>
+  <article className="analytics-card detail-panel" aria-label="Session metrics panel">
+    <div className="detail-heading">
+      <h2>세션 활동</h2>
       <span>{`${formatCount(dashboard.sessionIntervals.length)} intervals`}</span>
     </div>
-    <div className="summary-grid">
+    <dl className="detail-metrics">
       {metricCards(dashboard).map(([label, value, detail]) => (
-        <article className="summary-card" key={label}>
-          <p>{label}</p>
-          <strong>{value}</strong>
-          <span>{detail}</span>
-        </article>
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+          <dd className="detail-metric-caption">{detail}</dd>
+        </div>
       ))}
-    </div>
+    </dl>
     <div
-      className="breakdown-table-wrap session-table-wrap"
+      className="detail-table-scroll"
+      role="region"
+      tabIndex={0}
       aria-label="Session interval summaries"
     >
-      <table className="breakdown-table session-table">
+      <table className="detail-table">
         <thead>
           <tr>
             <th scope="col">sessionIdHash</th>
@@ -102,16 +103,36 @@ export const SessionMetricsPanel = ({
             <th scope="col">Started</th>
             <th scope="col">Ended</th>
             <th scope="col">Last seen</th>
-            <th scope="col">Events</th>
-            <th scope="col">Messages</th>
-            <th scope="col">Input</th>
-            <th scope="col">Output</th>
-            <th scope="col">Cached</th>
-            <th scope="col">Reasoning</th>
-            <th scope="col">Total</th>
-            <th scope="col">Cost</th>
-            <th scope="col">Active</th>
-            <th scope="col">Wall</th>
+            <th className="detail-number" scope="col">
+              Events
+            </th>
+            <th className="detail-number" scope="col">
+              Messages
+            </th>
+            <th className="detail-number" scope="col">
+              Input
+            </th>
+            <th className="detail-number" scope="col">
+              Output
+            </th>
+            <th className="detail-number" scope="col">
+              Cached
+            </th>
+            <th className="detail-number" scope="col">
+              Reasoning
+            </th>
+            <th className="detail-number" scope="col">
+              Total
+            </th>
+            <th className="detail-number" scope="col">
+              Cost
+            </th>
+            <th className="detail-number" scope="col">
+              Active
+            </th>
+            <th className="detail-number" scope="col">
+              Wall
+            </th>
           </tr>
         </thead>
         <tbody>

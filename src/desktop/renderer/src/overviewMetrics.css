@@ -1,0 +1,239 @@
+.overview-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.12fr) minmax(0, 0.85fr);
+  gap: var(--space-3);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-metric,
+.overview-tools {
+  min-inline-size: 0;
+  padding: var(--space-4);
+  background: var(--panel, var(--inset));
+  border: 1px solid var(--line);
+  border-radius: var(--workspace-radius, 12px);
+}
+
+.overview-metric-tokens {
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel, var(--inset)));
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
+}
+
+.overview-metric dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.overview-metric dd {
+  margin-inline-start: 0;
+}
+
+.overview-metric-value {
+  margin-block-start: var(--space-2);
+  color: var(--text);
+  font-size: clamp(1.65rem, 2.4vw, 2.3rem);
+  font-weight: 680;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.overview-metric-tokens .overview-metric-value {
+  font-size: clamp(2.2rem, 3.65vw, 3.55rem);
+  font-weight: 725;
+}
+
+.overview-metric-cost .overview-metric-value {
+  color: var(--cost, var(--text));
+}
+
+.overview-metric-cost .overview-metric-value[data-unpriced='true'] {
+  color: var(--muted);
+  font-size: clamp(1.25rem, 2vw, 1.6rem);
+  letter-spacing: -0.02em;
+}
+
+.overview-metric-events .overview-metric-value {
+  font-size: clamp(1.55rem, 2vw, 2rem);
+}
+
+.overview-metric-detail {
+  margin-block-start: var(--space-2);
+  color: var(--muted);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.overview-token-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.overview-token-counts strong {
+  color: var(--text);
+  font-weight: 625;
+}
+
+.overview-metric-coverage {
+  display: block;
+  margin-block-start: 2px;
+  color: var(--shortage);
+}
+
+.overview-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-tools h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.overview-tools-empty {
+  margin-block: var(--space-4);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.overview-tools-table {
+  inline-size: 100%;
+  margin-block: var(--space-2) var(--space-3);
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.overview-tools-table :is(th, td) {
+  border-block-end: 1px solid var(--line);
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.overview-tools-table th:first-child {
+  inline-size: 56%;
+  padding-inline-end: var(--space-3);
+  text-align: start;
+}
+
+.overview-tools-table :is(th, td):last-child {
+  text-align: end;
+}
+
+.overview-tools-table thead th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.overview-tools-table tbody th {
+  font-weight: 600;
+}
+
+.overview-tool-button,
+.overview-tools-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-block-size: 24px;
+  max-inline-size: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--control-radius, 8px);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.overview-tool-button:hover,
+.overview-tools-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.overview-tool-button svg,
+.overview-tools-link svg {
+  align-self: center;
+  flex: 0 0 13px;
+  block-size: 13px;
+  inline-size: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.35;
+}
+
+.overview-tool-button svg {
+  color: var(--muted);
+}
+
+.overview-tool-share {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.overview-tool-track {
+  flex: 1;
+  block-size: 5px;
+  overflow: hidden;
+  background: var(--track);
+  border-radius: 3px;
+}
+
+.overview-tool-track > span {
+  display: block;
+  block-size: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+
+.overview-tool-share-value {
+  flex: 0 0 6ch;
+  text-align: end;
+}
+
+.overview-tool-count {
+  display: block;
+  color: var(--text);
+  font-weight: 680;
+}
+
+.overview-tool-cost {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.overview-tools-link {
+  align-self: flex-start;
+  margin-block-start: auto;
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 580px) {
+  .overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .overview-metric-tokens {
+    grid-column: 1 / -1;
+  }
+}

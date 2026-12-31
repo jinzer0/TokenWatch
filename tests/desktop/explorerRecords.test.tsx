@@ -127,12 +127,16 @@ describe('desktop daily records', () => {
     const table = () => within(screen.getByRole('table', { name: '일별 토큰과 API 환산 비용' }));
     const previous = () => screen.getByRole('button', { name: '이전' });
     const next = () => screen.getByRole('button', { name: '다음' });
+    const barWidth = (date: RegExp) =>
+      table().getByRole('row', { name: date }).querySelector<HTMLElement>('.usage-records-bar-fill')
+        ?.style.inlineSize;
     const dates = () =>
       table()
         .getAllByRole('rowheader')
         .map((cell) => cell.textContent);
 
     expect(previous()).toHaveProperty('disabled', true);
+    expect(barWidth(/2026-06-23/)).toBe('100%');
     expect(dates()).toHaveLength(10);
     expect(dates()[0]).toBe('2026-06-23');
     expect(table().getByRole('row', { name: '2026-06-23 1,234,589 1,022 $0.00' })).toBeTruthy();
@@ -143,6 +147,10 @@ describe('desktop daily records', () => {
 
     fireEvent.click(next());
     expect(dates()[0]).toBe('2026-06-13');
+    expect(Number.parseFloat(barWidth(/2026-06-13/) ?? '')).toBeCloseTo(
+      (1234579 / 1234589) * 100,
+      6
+    );
     fireEvent.click(next());
     expect(dates()).toEqual(['2026-06-03', '2026-06-02', '2026-06-01']);
     expect(next()).toHaveProperty('disabled', true);

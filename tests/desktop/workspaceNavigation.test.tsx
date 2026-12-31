@@ -159,6 +159,15 @@ describe('desktop usage workspace', () => {
     expect(chart.querySelector('path.chart-line')?.getAttribute('d')).toBe(
       'M 24 24 M 205.33 24 L 296 24'
     );
+    const explorer = screen.getByRole('group', { name: /일별 데이터 탐색/ });
+    explorer.focus();
+    fireEvent.keyDown(explorer, { key: 'Home' });
+    expect(chart.querySelector('.workspace-chart-cursor')?.getAttribute('x1')).toBe('24');
+    fireEvent.keyDown(explorer, { key: 'ArrowRight' });
+    expect(Number(chart.querySelector('.workspace-chart-cursor')?.getAttribute('x1'))).toBeCloseTo(
+      205.33
+    );
+    expect(document.activeElement).toBe(explorer);
   });
 
   it('opens a tool directly and retains the selected tool while visiting quotas', async () => {

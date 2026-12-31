@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import type { BreakdownSectionId, BreakdownSortState, Dashboard } from '../types.js';
 import {
@@ -34,6 +34,7 @@ export const BreakdownExplorer = ({
   const [sorts, setSorts] =
     useState<Record<BreakdownSectionId, BreakdownSortState>>(DEFAULT_BREAKDOWN_SORTS);
   const [query, setQuery] = useState('');
+  const dimensionLabelId = useId();
   const [selectedKey, setSelectedKey] = useState(initialTool ?? null);
   const rows = dashboard[dimension.rowsKey];
   const sort = sorts[dimension.id];
@@ -51,22 +52,31 @@ export const BreakdownExplorer = ({
   return (
     <section className="workspace-section usage-explorer" aria-label="도구·모델 집계">
       <div className="usage-explorer-toolbar">
-        <div className="usage-explorer-dimensions" role="group" aria-label="집계 기준">
-          {dimensions.map((option) => (
-            <button
-              aria-pressed={option.id === dimension.id}
-              key={option.id}
-              type="button"
-              onClick={() => {
-                if (option.id === dimension.id) return;
-                setDimension(option);
-                setSelectedKey(null);
-                setQuery('');
-              }}
-            >
-              {option.title}
-            </button>
-          ))}
+        <div className="usage-explorer-group-control">
+          <span className="usage-explorer-control-label" id={dimensionLabelId}>
+            집계 기준
+          </span>
+          <div
+            className="usage-explorer-dimensions"
+            role="group"
+            aria-labelledby={dimensionLabelId}
+          >
+            {dimensions.map((option) => (
+              <button
+                aria-pressed={option.id === dimension.id}
+                key={option.id}
+                type="button"
+                onClick={() => {
+                  if (option.id === dimension.id) return;
+                  setDimension(option);
+                  setSelectedKey(null);
+                  setQuery('');
+                }}
+              >
+                {option.title}
+              </button>
+            ))}
+          </div>
         </div>
         <label className="usage-explorer-search">
           <svg aria-hidden="true" viewBox="0 0 20 20">

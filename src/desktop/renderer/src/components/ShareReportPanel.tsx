@@ -113,10 +113,10 @@ const displayedFileName = (fileName: string | null): string => {
   return cleanName;
 };
 
-const statusText = (state: ShareState, disabled: boolean): string => {
+const statusText = (state: ShareState): string => {
   switch (state.kind) {
     case 'idle':
-      return disabled ? '사용량을 갱신하는 중입니다.' : '';
+      return '';
     case 'exporting':
       return '저장 창에서 파일 이름과 위치를 선택하세요.';
     case 'written': {
@@ -137,9 +137,11 @@ const statusText = (state: ShareState, disabled: boolean): string => {
 
 export const ShareReportPanel = ({
   disabled,
+  disabledReason,
   filters
 }: {
   readonly disabled: boolean;
+  readonly disabledReason?: string | undefined;
   readonly filters: Dashboard['filters'];
 }): ReactElement => {
   const id = useId();
@@ -148,6 +150,8 @@ export const ShareReportPanel = ({
   const [state, setState] = useState<ShareState>({ kind: 'idle' });
   const exporting = state.kind === 'exporting';
   const busy = disabled || exporting;
+  const disabledMessage =
+    disabled && !exporting ? (disabledReason ?? '사용량을 갱신하는 중입니다.') : null;
   const year = new Date().getUTCFullYear();
   const formats = allowsPng(kind) ? FORMAT_ORDER : FORMAT_ORDER.filter((item) => item !== 'png');
 
@@ -177,78 +181,92 @@ export const ShareReportPanel = ({
       className="report-export"
       onSubmit={(event) => void saveReport(event)}
     >
-      <div className="report-export-options">
-        <fieldset className="report-export-field" disabled={busy}>
-          <legend>보고서 종류</legend>
-          <div className="report-export-list">
-            {REPORTS.map((report) => (
-              <label className="report-export-option" key={report.kind}>
-                <input
-                  aria-describedby={`${id}-${report.kind}-detail`}
-                  aria-labelledby={`${id}-${report.kind}`}
-                  checked={kind === report.kind}
-                  name={`${id}-report`}
-                  onChange={() => selectReport(report.kind)}
-                  type="radio"
-                  value={report.kind}
-                />
-                <span>
-                  <strong id={`${id}-${report.kind}`}>{report.label}</strong>
-                  <small id={`${id}-${report.kind}-detail`}>{report.detail}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="report-export-field" disabled={busy}>
-          <legend>파일 형식</legend>
-          <div className="report-export-list">
-            {formats.map((item) => (
-              <label className="report-export-option" key={item}>
-                <input
-                  aria-describedby={`${id}-${item}-detail`}
-                  aria-labelledby={`${id}-${item}`}
-                  checked={format === item}
-                  name={`${id}-format`}
-                  onChange={() => {
-                    setFormat(item);
-                    setState({ kind: 'idle' });
-                  }}
-                  type="radio"
-                  value={item}
-                />
-                <span>
-                  <strong id={`${id}-${item}`}>{FORMATS[item].label}</strong>
-                  <small id={`${id}-${item}-detail`}>{FORMATS[item].detail}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-          {!allowsPng(kind) ? (
-            <p className="report-export-hint">
-              PNG는 일별 토큰 사용량과 연간 요약에서 선택할 수 있습니다.
-            </p>
-          ) : null}
-        </fieldset>
-      </div>
+      <fieldset className="report-export-field" disabled={busy}>
+        <legend>보고서 종류</legend>
+        <div className="report-export-list report-export-reports">
+          {REPORTS.map((report) => (
+            <label className="report-export-option" key={report.kind}>
+              <input
+                aria-describedby={`${id}-${report.kind}-detail`}
+                aria-labelledby={`${id}-${report.kind}`}
+                checked={kind === report.kind}
+                name={`${id}-report`}
+                onChange={() => selectReport(report.kind)}
+                type="radio"
+                value={report.kind}
+              />
+              <span>
+                <strong id={`${id}-${report.kind}`}>{report.label}</strong>
+                <small id={`${id}-${report.kind}-detail`}>{report.detail}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="report-export-review">
-        <dl className="report-export-scope">
-          <dt>집계 범위</dt>
-          <dd>{reportScope(kind, filters, year)}</dd>
-          {kind === 'insights' || kind === 'trend' ? (
-            <dd className="workspace-muted">예산 정보는 이번 달 기준입니다.</dd>
-          ) : null}
-        </dl>
-        <button className="report-export-save" disabled={busy} type="submit">
-          {exporting ? '저장 중…' : state.kind === 'failed' ? '다시 저장' : '파일로 저장'}
-        </button>
-        <p className="report-export-hint">
-          프롬프트와 응답을 제외한 사용량 집계만 로컬에 저장합니다.
-        </p>
+        <div className="report-export-review-body">
+          <dl className="report-export-scope">
+            <dt>집계 범위</dt>
+            <dd id={`${id}-scope`}>{reportScope(kind, filters, year)}</dd>
+            {kind === 'insights' || kind === 'trend' ? (
+              <dd className="report-export-hint">예산 정보는 이번 달 기준입니다.</dd>
+            ) : null}
+          </dl>
+          <fieldset className="report-export-field" disabled={busy}>
+            <legend>파일 형식</legend>
+            <div className="report-export-list report-export-formats">
+              {formats.map((item) => (
+                <label className="report-export-option" key={item}>
+                  <input
+                    aria-describedby={`${id}-${item}-detail`}
+                    aria-labelledby={`${id}-${item}`}
+                    checked={format === item}
+                    name={`${id}-format`}
+                    onChange={() => {
+                      setFormat(item);
+                      setState({ kind: 'idle' });
+                    }}
+                    type="radio"
+                    value={item}
+                  />
+                  <span>
+                    <strong id={`${id}-${item}`}>{FORMATS[item].label}</strong>
+                    <small id={`${id}-${item}-detail`}>{FORMATS[item].detail}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {!allowsPng(kind) ? (
+              <p className="report-export-hint">
+                PNG는 일별 토큰 사용량과 연간 요약에서 선택할 수 있습니다.
+              </p>
+            ) : null}
+          </fieldset>
+        </div>
+        <div className="report-export-footer">
+          <div>
+            <p className="report-export-hint">
+              프롬프트와 응답을 제외한 사용량 집계만 로컬에 저장합니다.
+            </p>
+            <p
+              aria-atomic="true"
+              className="report-export-status"
+              data-state={disabledMessage === null ? state.kind : 'idle'}
+              role="status"
+            >
+              {disabledMessage ?? statusText(state)}
+            </p>
+          </div>
+          <button
+            aria-describedby={`${id}-scope`}
+            className="report-export-save"
+            disabled={busy}
+            type="submit"
+          >
+            {exporting ? '저장 중…' : state.kind === 'failed' ? '다시 저장' : '파일로 저장'}
+          </button>
+        </div>
       </div>
-      <p aria-atomic="true" className="report-export-status" data-state={state.kind} role="status">
-        {statusText(state, disabled)}
-      </p>
     </form>
   );
 };
