@@ -4,65 +4,78 @@ import type { BreakdownRow } from '../types.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
 
-type BreakdownDrilldownProps = {
-  readonly row: BreakdownRow | null;
-  readonly sectionTitle: string | null;
-};
-
 export const BreakdownDrilldown = ({
-  row,
-  sectionTitle
-}: BreakdownDrilldownProps): ReactElement => (
-  <aside className="breakdown-drilldown" aria-label="Breakdown drilldown panel">
-    <p className="eyebrow">Drilldown</p>
-    {row && sectionTitle ? (
-      <>
-        <h3>{formatSafeLabel(row.key)}</h3>
-        <p>{sectionTitle} aggregate details. No raw events or local artifacts are shown.</p>
-        <dl>
+  row
+}: {
+  readonly row: BreakdownRow | null;
+}): ReactElement => (
+  <aside className="usage-explorer-detail" aria-label="그룹 상세">
+    <div className="usage-data-heading">
+      <h3>그룹 상세</h3>
+    </div>
+    {row ? (
+      <div className="usage-explorer-detail-body">
+        <h4>{formatSafeLabel(row.key)}</h4>
+        <dl className="usage-detail-fields">
           <div>
-            <dt>Events</dt>
-            <dd>{formatCount(row.events)}</dd>
-          </div>
-          <div>
-            <dt>Input tokens</dt>
-            <dd>{formatCount(row.inputTokens)}</dd>
-          </div>
-          <div>
-            <dt>Output tokens</dt>
-            <dd>{formatCount(row.outputTokens)}</dd>
-          </div>
-          <div>
-            <dt>Cached tokens</dt>
-            <dd>{formatCount(row.cachedTokens)}</dd>
-          </div>
-          <div>
-            <dt>Reasoning tokens</dt>
-            <dd>{formatCount(row.reasoningTokens)}</dd>
-          </div>
-          <div>
-            <dt>Total tokens</dt>
+            <dt>총 토큰</dt>
             <dd>{formatCount(row.totalTokens)}</dd>
           </div>
           <div>
-            <dt>Estimated cost</dt>
-            <dd>{formatUsd(row.estimatedCostUsd)}</dd>
+            <dt>이벤트</dt>
+            <dd>{formatCount(row.events)}</dd>
           </div>
           <div>
-            <dt>Top related model</dt>
+            <dt>입력 토큰</dt>
+            <dd>{formatCount(row.inputTokens)}</dd>
+          </div>
+          <div>
+            <dt>출력 토큰</dt>
+            <dd>{formatCount(row.outputTokens)}</dd>
+          </div>
+          <div>
+            <dt>캐시 토큰</dt>
+            <dd>{formatCount(row.cachedTokens)}</dd>
+          </div>
+          <div>
+            <dt>추론 토큰</dt>
+            <dd>{formatCount(row.reasoningTokens)}</dd>
+          </div>
+          <div>
+            <dt>대표 모델</dt>
             <dd>{formatSafeLabel(row.topModel)}</dd>
           </div>
           <div>
-            <dt>Top related agent</dt>
+            <dt>대표 에이전트</dt>
             <dd>{formatSafeLabel(row.topAgent)}</dd>
           </div>
         </dl>
-      </>
+        <dl className="usage-detail-fields usage-detail-pricing">
+          <div>
+            <dt>API 환산 비용</dt>
+            <dd>
+              {row.knownEstimatedCostUsd === null ? (
+                <span className="usage-cost-state">가격 미확인</span>
+              ) : (
+                <>
+                  {formatUsd(row.knownEstimatedCostUsd)}
+                  {row.unknownCostEvents > 0 ? (
+                    <span className="usage-cost-state usage-cost-partial">가격 확인분</span>
+                  ) : null}
+                </>
+              )}
+            </dd>
+          </div>
+        </dl>
+        {row.unknownCostEvents > 0 ? (
+          <p className="usage-detail-coverage">
+            가격 미확인 · 이벤트 {formatCount(row.unknownCostEvents)}건 · 토큰{' '}
+            {formatCount(row.unknownCostTokens)}개
+          </p>
+        ) : null}
+      </div>
     ) : (
-      <>
-        <h3>Select an aggregate row</h3>
-        <p>Choose any breakdown row to inspect aggregate-only token and cost fields.</p>
-      </>
+      <p className="usage-data-empty">상세를 표시할 그룹이 없습니다.</p>
     )}
   </aside>
 );

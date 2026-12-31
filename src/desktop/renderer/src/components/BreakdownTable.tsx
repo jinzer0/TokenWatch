@@ -1,11 +1,11 @@
 import type { ReactElement } from 'react';
 
 import type { BreakdownRow, BreakdownSortKey, BreakdownSortState } from '../types.js';
-import { breakdownColumns } from '../utils/breakdowns.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
 
 type BreakdownTableProps = {
+  readonly emptyLabel: string;
   readonly onSelect: (row: BreakdownRow) => void;
   readonly onSort: (column: BreakdownSortKey) => void;
   readonly rows: readonly BreakdownRow[];
@@ -14,7 +14,15 @@ type BreakdownTableProps = {
   readonly title: string;
 };
 
+const columns = [
+  { key: 'label', label: '그룹' },
+  { key: 'totalTokens', label: '총 토큰' },
+  { key: 'events', label: '이벤트' },
+  { key: 'knownEstimatedCostUsd', label: 'API 환산 비용' }
+] as const satisfies readonly { key: BreakdownSortKey; label: string }[];
+
 export const BreakdownTable = ({
+  emptyLabel,
   onSelect,
   onSort,
   rows,
@@ -22,77 +30,80 @@ export const BreakdownTable = ({
   sort,
   title
 }: BreakdownTableProps): ReactElement => (
-  <section className="breakdown-section" aria-label={`${title} breakdown section`}>
-    <div className="breakdown-section-heading">
-      <h3>{title}</h3>
-      <span>{formatCount(rows.length)} groups</span>
-    </div>
-    <div className="breakdown-table-wrap">
-      <table className="breakdown-table" aria-label={`${title} breakdown table`}>
-        <thead>
-          <tr>
-            {breakdownColumns.map((column) => (
+  <div className="usage-explorer-table-wrap" key={title}>
+    <table className="usage-data-table usage-explorer-table" aria-label={`${title} 집계`}>
+      <thead>
+        <tr>
+          {columns.map((column) => {
+            const active = sort.column === column.key;
+            return (
               <th
                 key={column.key}
                 aria-sort={
-                  sort.column === column.key
-                    ? sort.direction === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : undefined
+                  active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined
                 }
                 scope="col"
               >
                 <button
-                  className="breakdown-sort-button"
+                  className="usage-sort-button"
                   type="button"
-                  aria-label={`Sort ${title} by ${column.label}`}
+                  aria-label={`${column.label} 기준 정렬`}
                   onClick={() => onSort(column.key)}
                 >
                   <span>{column.label}</span>
-                  {sort.column === column.key ? (
-                    <span>{sort.direction === 'asc' ? 'up' : 'down'}</span>
+                  {active ? (
+                    <svg aria-hidden="true" viewBox="0 0 12 12">
+                      <path d={sort.direction === 'asc' ? 'm3 7 3-3 3 3' : 'm3 5 3 3 3-3'} />
+                    </svg>
                   ) : null}
                 </button>
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 ? (
-            <tr>
-              <td colSpan={breakdownColumns.length}>No aggregate rows available</td>
-            </tr>
-          ) : null}
-          {rows.map((row, index) => {
-            const label = formatSafeLabel(row.key);
-            const selected = selectedRowKey === row.key;
-            return (
-              <tr className={selected ? 'selected' : undefined} key={`${label}-${index}`}>
-                <th scope="row">
-                  <button
-                    className="breakdown-row-button"
-                    type="button"
-                    aria-label={`Show details for ${label} in ${title}`}
-                    onClick={() => onSelect(row)}
-                  >
-                    {label}
-                  </button>
-                </th>
-                <td>{formatCount(row.events)}</td>
-                <td>{formatCount(row.inputTokens)}</td>
-                <td>{formatCount(row.outputTokens)}</td>
-                <td>{formatCount(row.cachedTokens)}</td>
-                <td>{formatCount(row.reasoningTokens)}</td>
-                <td>{formatCount(row.totalTokens)}</td>
-                <td>{formatUsd(row.estimatedCostUsd)}</td>
-                <td>{formatSafeLabel(row.topModel)}</td>
-                <td>{formatSafeLabel(row.topAgent)}</td>
-              </tr>
             );
           })}
-        </tbody>
-      </table>
-    </div>
-  </section>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 ? (
+          <tr>
+            <td className="usage-data-empty" colSpan={columns.length}>
+              {emptyLabel}
+            </td>
+          </tr>
+        ) : null}
+        {rows.map((row) => {
+          const label = formatSafeLabel(row.key);
+          const selected = selectedRowKey === row.key;
+          return (
+            <tr className={selected ? 'usage-data-selected' : undefined} key={row.key}>
+              <th scope="row">
+                <button
+                  className="usage-data-row-button"
+                  type="button"
+                  aria-label={`${label} 상세 보기`}
+                  aria-pressed={selected}
+                  onClick={() => onSelect(row)}
+                >
+                  {label}
+                </button>
+              </th>
+              <td>{formatCount(row.totalTokens)}</td>
+              <td>{formatCount(row.events)}</td>
+              <td>
+                {row.knownEstimatedCostUsd === null ? (
+                  <span className="usage-cost-state">가격 미확인</span>
+                ) : (
+                  <>
+                    {formatUsd(row.knownEstimatedCostUsd)}
+                    {row.unknownCostEvents > 0 ? (
+                      <span className="usage-cost-state usage-cost-partial">가격 확인분</span>
+                    ) : null}
+                  </>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
 );

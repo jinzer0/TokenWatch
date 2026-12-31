@@ -1,5 +1,5 @@
-import type { ReactElement } from 'react';
-import { useState } from 'react';
+import type { FormEvent, ReactElement } from 'react';
+import { useId, useState } from 'react';
 
 import type {
   DesktopShareReportRequestInput,
@@ -8,154 +8,131 @@ import type {
 import type { Dashboard } from '../types.js';
 import { formatCount } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
+import '../shareReport.css';
 
 type ShareFormat = DesktopShareReportRequestInput['format'];
 type ShareReportKind = DesktopShareReportRequestInput['report']['kind'];
-type ShareErrorCode = 'desktop_dashboard_unavailable' | 'desktop_ipc_failed' | 'validation_failed';
-type ShareAction = {
-  readonly detail: string;
-  readonly format: ShareFormat;
-  readonly label: string;
-};
-type ShareReportAction = {
-  readonly detail: string;
-  readonly kind: ShareReportKind;
-  readonly label: string;
-};
 type ShareState =
-  | { readonly kind: 'idle' }
-  | { readonly format: ShareFormat; readonly kind: 'exporting' }
+  | { readonly kind: 'idle' | 'exporting' | 'cancelled' }
   | { readonly kind: 'written'; readonly result: DesktopShareReportResult }
-  | { readonly format: ShareFormat; readonly kind: 'cancelled' }
-  | { readonly code: ShareErrorCode; readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'failed'; readonly message: string };
 
-const SHARE_ACTIONS: readonly ShareAction[] = [
-  { detail: 'Portable aggregate data', format: 'json', label: 'JSON' },
-  { detail: 'Readable aggregate summary', format: 'markdown', label: 'Markdown' },
-  { detail: 'Local visual report', format: 'png', label: 'PNG' }
+const REPORTS = [
+  { kind: 'graph', label: '일별 토큰 사용량', detail: '날짜별 토큰을 그래프로 확인' },
+  { kind: 'insights', label: '사용량 인사이트', detail: '캐시 활용도와 비용 요인 분석' },
+  { kind: 'trend', label: '주간 변화 비교', detail: '토큰·비용의 증감과 캐시 활용도' },
+  { kind: 'wrapped', label: '연간 요약', detail: '월별 사용량과 주요 모델·도구 요약' }
 ] as const;
 
-const SHARE_REPORTS: readonly ShareReportAction[] = [
-  { detail: 'Daily token graph', kind: 'graph', label: 'Graph' },
-  { detail: 'Standalone optimization insights', kind: 'insights', label: 'Insights' },
-  { detail: 'All-events rolling trend', kind: 'trend', label: 'Trend' },
-  { detail: 'Yearly aggregate recap', kind: 'wrapped', label: 'Wrapped' }
-] as const;
+const FORMATS = {
+  markdown: { label: 'Markdown', detail: '문서와 메모에 붙여 넣기' },
+  png: { label: 'PNG', detail: '이미지로 첨부하기' },
+  json: { label: 'JSON', detail: '다른 도구에서 분석하기' }
+} as const;
 
-const SAFE_SHARE_ERROR_MESSAGES: Record<ShareErrorCode, string> = {
-  desktop_dashboard_unavailable: 'error: desktop_dashboard_unavailable',
-  desktop_ipc_failed: 'error: desktop_ipc_failed',
-  validation_failed: 'error: validation_failed'
+const FORMAT_ORDER = ['markdown', 'png', 'json'] as const;
+
+const allowsPng = (kind: ShareReportKind): boolean => kind === 'graph' || kind === 'wrapped';
+
+const dateRangeLabel = ({ from, to }: Dashboard['filters']): string => {
+  if (from && to && from === to) return from;
+  if (from && to) return `${from} ~ ${to}`;
+  if (from) return `${from}부터`;
+  if (to) return `${to}까지`;
+  return '전체 기간';
 };
 
-const isShareErrorCode = (value: unknown): value is ShareErrorCode =>
-  typeof value === 'string' &&
-  (value === 'desktop_dashboard_unavailable' ||
-    value === 'desktop_ipc_failed' ||
-    value === 'validation_failed');
-
-const shareFilters = (filters: Dashboard['filters']): DesktopShareReportRequestInput['filters'] => {
-  if (!filters.from && !filters.to) return undefined;
-  if (filters.from && filters.to) return { from: filters.from, to: filters.to };
-  if (filters.from) return { from: filters.from };
-  return filters.to ? { to: filters.to } : undefined;
+const reportSelection = (
+  kind: ShareReportKind,
+  year: number
+): DesktopShareReportRequestInput['report'] => {
+  switch (kind) {
+    case 'graph':
+      return { kind, bucket: 'day', metric: 'tokens' };
+    case 'insights':
+    case 'trend':
+      return { kind, window: '7d' };
+    case 'wrapped':
+      return { kind, year };
+  }
 };
 
-const safeShareError = (
-  error: unknown
-): Pick<Extract<ShareState, { kind: 'failed' }>, 'code' | 'message'> => {
-  const code =
-    error instanceof Error && 'code' in error && isShareErrorCode(error.code)
-      ? error.code
-      : 'desktop_ipc_failed';
-  return { code, message: SAFE_SHARE_ERROR_MESSAGES[code] };
+const reportScope = (
+  kind: ShareReportKind,
+  filters: Dashboard['filters'],
+  year: number
+): string => {
+  const period = dateRangeLabel(filters);
+  const filtered = Boolean(filters.from || filters.to);
+  switch (kind) {
+    case 'graph':
+      return `${period} (UTC)`;
+    case 'insights':
+      return filtered
+        ? `저장 시점 기준 최근 7일 중 선택 기간과 겹치는 기록 · ${period} (UTC)`
+        : '저장 시점 기준 최근 7일';
+    case 'trend':
+      return '전체 기록에서 저장 시점 기준 최근 7일과 그 직전 7일 비교';
+    case 'wrapped':
+      return filtered
+        ? `${year}년 중 선택 기간과 겹치는 기록 · ${period} (UTC)`
+        : `${year}년 전체 (UTC)`;
+  }
 };
 
 const shareRequest = (
   format: ShareFormat,
   filters: Dashboard['filters'],
-  reportKind: ShareReportKind
+  kind: ShareReportKind,
+  year: number
 ): DesktopShareReportRequestInput => {
-  const activeFilters = shareFilters(filters);
-  const report = shareReport(reportKind);
-  return activeFilters ? { format, filters: activeFilters, report } : { format, report };
+  const report = reportSelection(kind, year);
+  if (kind === 'trend' || (!filters.from && !filters.to)) return { format, report };
+  const { from, to } = filters;
+  return { format, filters: { ...(from ? { from } : {}), ...(to ? { to } : {}) }, report };
 };
 
-const shareReport = (kind: ShareReportKind): DesktopShareReportRequestInput['report'] => {
-  switch (kind) {
-    case 'graph':
-      return { kind: 'graph', bucket: 'day', metric: 'tokens' };
-    case 'insights':
-      return { kind: 'insights', window: '7d' };
-    case 'trend':
-      return { kind: 'trend', window: '7d' };
-    case 'wrapped':
-      return { kind: 'wrapped', year: new Date().getUTCFullYear() };
-    default:
-      return assertNever(kind);
+const safeShareError = (error: unknown): string => {
+  if (error instanceof Error && 'code' in error) {
+    switch (error.code) {
+      case 'desktop_dashboard_unavailable':
+        return '사용량 데이터를 읽을 수 없습니다. 새로고침한 뒤 다시 시도해 주세요.';
+      case 'validation_failed':
+        return '보고서를 저장하지 못했습니다. 다른 파일 이름이나 저장 위치로 다시 시도해 주세요.';
+    }
   }
+  return '보고서를 저장하지 못했습니다. 다시 시도해 주세요.';
 };
 
-const shareFormats = (kind: ShareReportKind): readonly ShareAction[] =>
-  kind === 'graph' || kind === 'wrapped'
-    ? SHARE_ACTIONS
-    : SHARE_ACTIONS.filter((action) => action.format !== 'png');
+const displayedFileName = (fileName: string | null): string => {
+  if (fileName === null) return '';
+  const cleanName = fileName.trim();
+  if (!cleanName || /[/\\]/.test(cleanName) || formatSafeLabel(cleanName) !== cleanName) {
+    return '파일 이름 숨김';
+  }
+  return cleanName;
+};
 
-const statusClassName = (state: ShareState): string => {
+const statusText = (state: ShareState, disabled: boolean): string => {
   switch (state.kind) {
     case 'idle':
-      return 'share-status';
+      return disabled ? '사용량을 갱신하는 중입니다.' : '';
     case 'exporting':
-      return 'share-status exporting';
-    case 'written':
-      return 'share-status success';
+      return '저장 창에서 파일 이름과 위치를 선택하세요.';
+    case 'written': {
+      const { bytesWritten, fileName, format } = state.result;
+      const details = [
+        displayedFileName(fileName),
+        FORMATS[format].label,
+        `${formatCount(bytesWritten)}바이트`
+      ];
+      return `보고서를 저장했습니다. ${details.filter(Boolean).join(' · ')}`;
+    }
     case 'cancelled':
-      return 'share-status cancelled';
+      return '저장을 취소했습니다. 같은 설정으로 다시 저장할 수 있습니다.';
     case 'failed':
-      return 'share-status failed';
-    default:
-      return assertNever(state);
+      return state.message;
   }
-};
-
-const statusText = (state: ShareState): ReactElement => {
-  switch (state.kind) {
-    case 'idle':
-      return <span>Choose a safe local report format.</span>;
-    case 'exporting':
-      return <span>{`Preparing ${formatLabel(state.format)} local report.`}</span>;
-    case 'written':
-      return (
-        <span>
-          {`Export complete. Format ${formatLabel(state.result.format)}. File ${formatSafeLabel(
-            state.result.fileName
-          )}. ${formatCount(state.result.bytesWritten)} bytes.`}
-        </span>
-      );
-    case 'cancelled':
-      return <span>Export cancelled. No local report was written.</span>;
-    case 'failed':
-      return <span>{`Export failed. ${state.message}. Code ${state.code}.`}</span>;
-    default:
-      return assertNever(state);
-  }
-};
-
-const formatLabel = (format: ShareFormat): string => {
-  switch (format) {
-    case 'json':
-      return 'JSON';
-    case 'markdown':
-      return 'Markdown';
-    case 'png':
-      return 'PNG';
-    default:
-      return assertNever(format);
-  }
-};
-
-const assertNever = (_value: never): never => {
-  throw new Error('Unexpected share state');
 };
 
 export const ShareReportPanel = ({
@@ -165,74 +142,113 @@ export const ShareReportPanel = ({
   readonly disabled: boolean;
   readonly filters: Dashboard['filters'];
 }): ReactElement => {
-  const [reportKind, setReportKind] = useState<ShareReportKind>('graph');
+  const id = useId();
+  const [kind, setKind] = useState<ShareReportKind>('graph');
+  const [format, setFormat] = useState<ShareFormat>('markdown');
   const [state, setState] = useState<ShareState>({ kind: 'idle' });
   const exporting = state.kind === 'exporting';
-  const formatActions = shareFormats(reportKind);
+  const busy = disabled || exporting;
+  const year = new Date().getUTCFullYear();
+  const formats = allowsPng(kind) ? FORMAT_ORDER : FORMAT_ORDER.filter((item) => item !== 'png');
 
-  const exportReport = async (format: ShareFormat): Promise<void> => {
-    setState({ format, kind: 'exporting' });
+  const selectReport = (selectedKind: ShareReportKind): void => {
+    setKind(selectedKind);
+    if (format === 'png' && !allowsPng(selectedKind)) setFormat('markdown');
+    setState({ kind: 'idle' });
+  };
+
+  const saveReport = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (busy) return;
+    setState({ kind: 'exporting' });
     try {
       const result = await window.tokenwatch.share.exportReport(
-        shareRequest(format, filters, reportKind)
+        shareRequest(format, filters, kind, year)
       );
-      setState(
-        result.status === 'cancelled' ? { format, kind: 'cancelled' } : { kind: 'written', result }
-      );
+      setState(result.status === 'cancelled' ? { kind: 'cancelled' } : { kind: 'written', result });
     } catch (error) {
-      setState({ kind: 'failed', ...safeShareError(error) });
+      setState({ kind: 'failed', message: safeShareError(error) });
     }
   };
 
   return (
-    <article className="analytics-card share-report-card" aria-label="Export local report">
-      <div className="chart-heading">
-        <div>
-          <p className="eyebrow">Local export</p>
-          <h2>Export local report</h2>
-        </div>
-        <span>local only</span>
+    <form
+      aria-label="보고서 저장 설정"
+      className="report-export"
+      onSubmit={(event) => void saveReport(event)}
+    >
+      <div className="report-export-options">
+        <fieldset className="report-export-field" disabled={busy}>
+          <legend>보고서 종류</legend>
+          <div className="report-export-list">
+            {REPORTS.map((report) => (
+              <label className="report-export-option" key={report.kind}>
+                <input
+                  aria-describedby={`${id}-${report.kind}-detail`}
+                  aria-labelledby={`${id}-${report.kind}`}
+                  checked={kind === report.kind}
+                  name={`${id}-report`}
+                  onChange={() => selectReport(report.kind)}
+                  type="radio"
+                  value={report.kind}
+                />
+                <span>
+                  <strong id={`${id}-${report.kind}`}>{report.label}</strong>
+                  <small id={`${id}-${report.kind}-detail`}>{report.detail}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="report-export-field" disabled={busy}>
+          <legend>파일 형식</legend>
+          <div className="report-export-list">
+            {formats.map((item) => (
+              <label className="report-export-option" key={item}>
+                <input
+                  aria-describedby={`${id}-${item}-detail`}
+                  aria-labelledby={`${id}-${item}`}
+                  checked={format === item}
+                  name={`${id}-format`}
+                  onChange={() => {
+                    setFormat(item);
+                    setState({ kind: 'idle' });
+                  }}
+                  type="radio"
+                  value={item}
+                />
+                <span>
+                  <strong id={`${id}-${item}`}>{FORMATS[item].label}</strong>
+                  <small id={`${id}-${item}-detail`}>{FORMATS[item].detail}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+          {!allowsPng(kind) ? (
+            <p className="report-export-hint">
+              PNG는 일별 토큰 사용량과 연간 요약에서 선택할 수 있습니다.
+            </p>
+          ) : null}
+        </fieldset>
       </div>
-      <p className="share-report-copy">
-        Write a sanitized aggregate report through the preload boundary. The renderer shows only
-        format, safe file name, byte count, and status.
+      <div className="report-export-review">
+        <dl className="report-export-scope">
+          <dt>집계 범위</dt>
+          <dd>{reportScope(kind, filters, year)}</dd>
+          {kind === 'insights' || kind === 'trend' ? (
+            <dd className="workspace-muted">예산 정보는 이번 달 기준입니다.</dd>
+          ) : null}
+        </dl>
+        <button className="report-export-save" disabled={busy} type="submit">
+          {exporting ? '저장 중…' : state.kind === 'failed' ? '다시 저장' : '파일로 저장'}
+        </button>
+        <p className="report-export-hint">
+          프롬프트와 응답을 제외한 사용량 집계만 로컬에 저장합니다.
+        </p>
+      </div>
+      <p aria-atomic="true" className="report-export-status" data-state={state.kind} role="status">
+        {statusText(state, disabled)}
       </p>
-      <div className="share-format-grid" aria-label="Report selector">
-        {SHARE_REPORTS.map((action) => (
-          <button
-            aria-label={`Select ${action.label} report`}
-            className="share-format-card"
-            disabled={disabled || exporting}
-            key={action.kind}
-            type="button"
-            onClick={() => setReportKind(action.kind)}
-          >
-            <span>{action.label}</span>
-            <small>{action.detail}</small>
-          </button>
-        ))}
-      </div>
-      <div className="share-format-grid">
-        {formatActions.map((action) => {
-          const active = exporting && state.format === action.format;
-          return (
-            <button
-              aria-label={active ? `Exporting ${action.label}` : `Export local ${action.label}`}
-              className="share-format-card"
-              disabled={disabled || exporting}
-              key={action.format}
-              type="button"
-              onClick={() => void exportReport(action.format)}
-            >
-              <span>{active ? `Exporting ${action.label}` : `Export local ${action.label}`}</span>
-              <small>{action.detail}</small>
-            </button>
-          );
-        })}
-      </div>
-      <p className={statusClassName(state)} aria-label="Local export status" aria-live="polite">
-        {statusText(state)}
-      </p>
-    </article>
+    </form>
   );
 };

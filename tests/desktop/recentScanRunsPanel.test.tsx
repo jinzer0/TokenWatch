@@ -62,7 +62,7 @@ describe('desktop recent scan runs panel', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '일별 기록' }));
+    fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
     const panel = await screen.findByLabelText('Recent scan runs panel');
     expect(textOf(panel)).toContain('Recent scan runs');
@@ -109,7 +109,7 @@ describe('desktop recent scan runs panel', () => {
     });
 
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '일별 기록' }));
+    fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
     const panel = await screen.findByLabelText('Recent scan runs panel');
     expect(textOf(panel)).toContain('withheld label');
@@ -128,7 +128,7 @@ describe('desktop recent scan runs panel', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '일별 기록' }));
+    fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
     expect(textOf(await screen.findByLabelText('Recent scan runs panel'))).toContain(
       'No scan runs recorded yet'

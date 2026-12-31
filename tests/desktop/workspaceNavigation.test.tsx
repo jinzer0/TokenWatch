@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { DesktopDashboardSnapshot } from '../../src/desktop/shared/contracts.js';
 import { App } from '../../src/desktop/renderer/src/App.js';
-import { appStatus, installTokenwatchApi, populatedSnapshot } from './helpers/rendererFixtures.js';
+import {
+  appStatus,
+  breakdown,
+  createDeferred,
+  installTokenwatchApi,
+  populatedSnapshot
+} from './helpers/rendererFixtures.js';
 
 afterEach(() => {
   cleanup();
@@ -46,7 +53,7 @@ describe('desktop usage workspace', () => {
     render(<App />);
 
     const nav = within(screen.getByRole('navigation', { name: '사용량 탐색' }));
-    const range = within(await screen.findByLabelText('UTC date filters'));
+    const range = within(await screen.findByLabelText('UTC 날짜 필터'));
     const overview = nav.getByRole('button', { name: '사용량 개요' });
     expect(overview.getAttribute('aria-current')).toBe('page');
     vi.setSystemTime(new Date('2026-06-09T00:00:01.000Z'));
@@ -57,7 +64,7 @@ describe('desktop usage workspace', () => {
     const breakdowns = nav.getByRole('button', { name: '도구·모델' });
     fireEvent.click(breakdowns);
     expect(breakdowns.getAttribute('aria-current')).toBe('page');
-    expect(screen.getByLabelText('By Model breakdown table')).toBeTruthy();
+    expect(screen.getByLabelText('모델 집계')).toBeTruthy();
     expect(screen.queryByLabelText('선택 기간 사용량 요약')).toBeNull();
 
     fireEvent.click(nav.getByRole('button', { name: '일별 기록' }));
@@ -69,7 +76,8 @@ describe('desktop usage workspace', () => {
         name: /2026-06-07 5,000 3 \$1\.50/
       })
     ).toBeTruthy();
-    expect(screen.getByLabelText('Export local report')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '보고서 저장 옵션' }));
+    expect(screen.getByRole('form', { name: '보고서 저장 설정' })).toBeTruthy();
     expect(range.getByRole('button', { name: '7일' }).getAttribute('aria-pressed')).toBe('true');
     expect(getSnapshot.mock.calls).toEqual([
       [],
@@ -111,12 +119,12 @@ describe('desktop usage workspace', () => {
 
     const summary = await screen.findByLabelText('선택 기간 사용량 요약');
     expect(summary.textContent).toContain('$4.25');
-    expect(summary.textContent).toContain('가격 확인분 · 실제 결제액 아님');
+    expect(summary.textContent).toContain('가격 확인분 · API 가격표 기준 추정치');
     expect(summary.textContent).not.toContain('$0.00');
-    fireEvent.click(screen.getByRole('button', { name: '일별 기록' }));
-    const costs = screen.getByLabelText('Cost over time chart data');
-    expect(costs.textContent).toContain('$4.25 estimated · 가격 확인분');
-    expect(costs.textContent).not.toContain('No known cost data available');
+    fireEvent.click(screen.getByRole('button', { name: 'API 비용' }));
+    const costs = screen.getByLabelText('일별 API 환산 비용 추이 data');
+    expect(costs.textContent).toContain('$4.25 · 가격 확인분');
+    expect(costs.textContent).not.toContain('확인된 가격 기록이 없습니다');
   });
 
   it('does not draw a continuous usage line across an unobserved day', async () => {
@@ -146,10 +154,102 @@ describe('desktop usage workspace', () => {
     render(<App />);
 
     const chart = await screen.findByRole('img', {
-      name: 'Usage over time chart'
+      name: '일별 토큰 추이'
     });
     expect(chart.querySelector('path.chart-line')?.getAttribute('d')).toBe(
       'M 24 24 M 205.33 24 L 296 24'
     );
+  });
+
+  it('opens a tool directly and retains the selected tool while visiting quotas', async () => {
+    installTokenwatchApi({
+      getSnapshot: async () =>
+        populatedSnapshot({
+          bySource: [breakdown('claude', 12, 12000), breakdown('codex', 8, 8000)]
+        }),
+      getStatus: async () => appStatus('ready')
+    });
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'codex' }));
+    expect(screen.getByRole('heading', { name: '도구·모델' })).toBe(document.activeElement);
+    expect(
+      screen.getByRole('button', { name: '도구', exact: true }).getAttribute('aria-pressed')
+    ).toBe('true');
+    expect(
+      within(screen.getByLabelText('그룹 상세')).getByRole('heading', { name: 'codex' })
+    ).toBeTruthy();
+
+    const nav = within(screen.getByRole('navigation', { name: '사용량 탐색' }));
+    fireEvent.click(nav.getByRole('button', { name: '구독 한도' }));
+    expect(screen.queryByRole('region', { name: 'UTC 날짜 필터' })).toBeNull();
+    fireEvent.click(nav.getByRole('button', { name: '도구·모델' }));
+    expect(
+      within(screen.getByLabelText('그룹 상세')).getByRole('heading', { name: 'codex' })
+    ).toBeTruthy();
+  });
+
+  it('retains the last applied dates and retries the failed range request', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-09T02:00:00Z'));
+    const getSnapshot = vi
+      .fn()
+      .mockResolvedValueOnce(populatedSnapshot())
+      .mockRejectedValueOnce(new Error('private failure'))
+      .mockResolvedValueOnce(
+        populatedSnapshot({
+          filters: { from: '2026-06-09', to: '2026-06-09' },
+          totals: { events: 0, tokens: 0 }
+        })
+      )
+      .mockResolvedValueOnce(populatedSnapshot());
+    installTokenwatchApi({ getSnapshot, getStatus: async () => appStatus('ready') });
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '오늘' }));
+    const error = await screen.findByLabelText('로컬 데이터 오류');
+    expect(error.textContent).toContain('마지막으로 불러온 데이터를 표시하고 있습니다.');
+    expect(error.textContent).not.toContain('private failure');
+    expect(screen.getByRole('button', { name: '전체' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByLabelText('선택 기간 사용량 요약')).toBeTruthy();
+
+    fireEvent.click(within(error).getByRole('button', { name: '다시 시도' }));
+    expect(
+      await screen.findByRole('heading', { name: '선택한 기간에 사용 기록이 없습니다' })
+    ).toBeTruthy();
+    expect(getSnapshot.mock.calls.slice(1)).toEqual([
+      [{ from: '2026-06-09', to: '2026-06-09' }],
+      [{ from: '2026-06-09', to: '2026-06-09' }]
+    ]);
+    expect(screen.queryByLabelText('선택 기간 사용량 요약')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '전체 기록 보기' }));
+    expect(await screen.findByLabelText('선택 기간 사용량 요약')).toBeTruthy();
+    expect(getSnapshot).toHaveBeenLastCalledWith({});
+  });
+
+  it('returns focus to custom range after a delayed apply', async () => {
+    const pending = createDeferred<DesktopDashboardSnapshot>();
+    const getSnapshot = vi
+      .fn()
+      .mockResolvedValueOnce(populatedSnapshot())
+      .mockReturnValueOnce(pending.promise);
+    installTokenwatchApi({ getSnapshot, getStatus: async () => appStatus('ready') });
+    render(<App />);
+
+    const customRange = await screen.findByRole('button', { name: '기간 직접 선택' });
+    fireEvent.click(customRange);
+    fireEvent.change(screen.getByLabelText('시작일 (UTC)'), {
+      target: { value: '2026-06-07' }
+    });
+    const apply = screen.getByRole('button', { name: '기간 적용' });
+    apply.focus();
+    fireEvent.click(apply);
+    expect(customRange.getAttribute('aria-disabled')).toBe('true');
+
+    await act(async () => {
+      pending.resolve(populatedSnapshot({ filters: { from: '2026-06-07', to: null } }));
+    });
+    expect(customRange.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(customRange);
   });
 });

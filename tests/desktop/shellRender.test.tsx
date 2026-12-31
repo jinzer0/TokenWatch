@@ -22,15 +22,28 @@ import { pricingDiagnosticFixture } from './helpers/diagnosticFixtures.js';
 
 const textOf = (element: HTMLElement): string => element.textContent ?? '';
 
-const openView = (name: '사용량 개요' | '도구·모델' | '일별 기록'): void => {
+const openView = (name: '사용량 개요' | '도구·모델' | '일별 기록' | '데이터 진단'): void => {
   fireEvent.click(screen.getByRole('button', { name }));
+};
+
+const openHealth = async (
+  name: '수집 상태' | '비용·예산' | '세션' | '추가 분석'
+): Promise<void> => {
+  openView('데이터 진단');
+  const tabs = await screen.findByRole('group', { name: '진단 종류' });
+  fireEvent.click(within(tabs).getByRole('button', { name }));
+};
+
+const chooseDimension = async (name: '도구' | '모델' | '에이전트' | '도구 이름'): Promise<void> => {
+  const dimensions = await screen.findByRole('group', { name: '집계 기준' });
+  fireEvent.click(within(dimensions).getByRole('button', { name }));
 };
 
 const breakdownRowLabels = (table: HTMLElement): string[] =>
   within(table)
     .getAllByRole('row')
     .slice(1)
-    .map((row) => textOf(within(row).getByRole('button', { name: /Show details for/ })));
+    .map((row) => textOf(within(row).getByRole('button', { name: /상세 보기$/ })));
 
 afterEach(() => {
   cleanup();
@@ -38,22 +51,22 @@ afterEach(() => {
 });
 
 describe('desktop renderer shell', () => {
-  it('renders an observable loading state while the preload snapshot is pending', () => {
+  it('renders an observable loading state while the preload snapshot is pending', async () => {
     const snapshot = createDeferred<DesktopDashboardSnapshot>();
     installTokenwatchApi({ getSnapshot: () => snapshot.promise });
 
     render(<App />);
 
-    expect(screen.getByLabelText('Loading dashboard snapshot')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Refresh dashboard snapshot' })).toHaveProperty(
+    expect(screen.getByText('로컬 사용량을 불러오는 중입니다.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '로컬 데이터 새로고침' })).toHaveProperty(
       'disabled',
       true
     );
 
-    snapshot.resolve(setupSnapshot());
+    await act(async () => snapshot.resolve(setupSnapshot()));
   });
 
-  it('renders populated summary cards and local SVG charts from the typed preload DTO', async () => {
+  it('renders usage metrics, trends, records, and diagnostics from the typed preload DTO', async () => {
     installTokenwatchApi({
       getSnapshot: vi.fn(async () => populatedSnapshot()),
       refresh: vi.fn(async () => populatedSnapshot()),
@@ -62,78 +75,57 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'TokenWatch' })).toBeTruthy();
-    await waitFor(() =>
-      expect(screen.getByLabelText('Dashboard status').textContent).toContain('Ready')
+    expect(screen.getByRole('heading', { name: 'TokenWatch' })).toBeTruthy();
+    const summary = await screen.findByLabelText('선택 기간 사용량 요약');
+    expect(textOf(screen.getByRole('status', { name: '로컬 데이터 상태' }))).toContain(
+      '로컬 데이터 연결됨'
     );
-    expect(screen.getByLabelText('Database and refresh status').textContent).toContain(
-      'DatabaseReady'
+    expect(screen.getByLabelText('마지막 갱신').getAttribute('datetime')).toBe(
+      '2026-06-07T12:00:00.000Z'
     );
-    expect(screen.getByLabelText('Database and refresh status').textContent).toContain(
-      'Last refreshedJun 7, 2026'
-    );
-    expect(screen.queryByLabelText('Analytics summary metrics')).toBeNull();
-    expect(screen.queryByText('A private command center for usage signals.')).toBeNull();
 
-    const summary = screen.getByLabelText('Dashboard summary cards');
-    expect(textOf(summary)).toContain('Total tokens');
-    expect(textOf(summary)).toContain('123,456');
-    expect(textOf(summary)).toContain('Estimated cost');
-    expect(textOf(summary)).toContain('unknown');
-    expect(textOf(summary)).toContain('1 unknown pricing event');
-    expect(textOf(summary)).toContain('Event count');
-    expect(textOf(summary)).toContain('Date range');
-    expect(textOf(summary)).toContain('Jun 1, 2026 - Jun 7, 2026');
-    expect(textOf(summary)).toContain('Top model');
-    expect(textOf(summary)).toContain('safe-model-alpha');
-    expect(textOf(summary)).toContain('Top agent');
-    expect(textOf(summary)).toContain('safe-agent');
-    expect(textOf(summary)).toContain('Top sourceName');
-    expect(textOf(summary)).toContain('safe-source-name');
-    expect(textOf(summary)).toContain('Top source');
-    expect(textOf(summary)).toContain('safe-source');
+    expect(textOf(summary)).toContain('총 토큰123,456');
+    expect(textOf(summary)).toContain('API 환산 비용$12.34');
+    expect(textOf(summary)).toContain('가격 확인분');
+    expect(textOf(summary)).toContain('사용 이벤트42');
 
-    const usageChart = screen.getByRole('img', {
-      name: 'Usage over time chart'
-    });
+    const tools = screen.getByRole('table', { name: '도구별 사용량과 API 환산 비용' });
+    expect(textOf(within(tools).getByRole('row', { name: /safe-source-alt/ }))).toContain('23,456');
+
+    const usageChart = screen.getByRole('img', { name: '일별 토큰 추이' });
     expect(usageChart.querySelector('path.chart-line')?.getAttribute('d')).toBe(
       'M 24 108 L 160 80 L 296 24'
     );
-    expect(screen.getByLabelText('Unknown pricing warning').textContent).toContain(
-      '1 unknown pricing event'
+    fireEvent.click(screen.getByRole('button', { name: 'API 비용' }));
+    expect(screen.getByRole('img', { name: '일별 API 환산 비용 추이' })).toBeTruthy();
+    fireEvent.click(screen.getByText('차트 수치 보기'));
+    expect(textOf(screen.getByLabelText('일별 API 환산 비용 추이 data'))).toContain(
+      '2026-06-07: $4.44 · 가격 확인분'
     );
-    const filters = screen.getByLabelText('UTC date filters');
-    expect(within(filters).getByLabelText('From date UTC')).toBeTruthy();
-    expect(within(filters).getByLabelText('To date UTC')).toBeTruthy();
+
+    const filters = screen.getByLabelText('UTC 날짜 필터');
+    fireEvent.click(within(filters).getByRole('button', { name: '기간 직접 선택' }));
+    expect(within(filters).getByLabelText('시작일 (UTC)')).toBeTruthy();
+    expect(within(filters).getByLabelText('종료일 (UTC)')).toBeTruthy();
 
     openView('도구·모델');
-    const modelChart = screen.getByRole('img', {
-      name: 'Model distribution chart'
-    });
-    const sourceNameChart = screen.getByRole('img', {
-      name: 'SourceName distribution chart'
-    });
-    const modelDonutSegments = modelChart.querySelectorAll('circle.donut-segment');
-    const sourceNameDonutSegments = sourceNameChart.querySelectorAll('circle.donut-segment');
-    expect(modelDonutSegments).toHaveLength(2);
-    expect(sourceNameDonutSegments).toHaveLength(2);
-    expect(modelDonutSegments[0]?.getAttribute('stroke-dasharray')).toBe('146.58 54.49');
-    expect(modelDonutSegments[1]?.getAttribute('stroke-dashoffset')).toBe('-146.58');
-    expect(sourceNameDonutSegments[0]?.getAttribute('stroke-dasharray')).toBe('130.29 70.77');
-    expect(sourceNameDonutSegments[1]?.getAttribute('stroke-dashoffset')).toBe('-130.29');
-    expect(screen.getByLabelText('Model distribution chart data').textContent).toContain(
-      'safe-model-beta: 33,456 tokens, 18 events'
+    const modelTable = screen.getByRole('table', { name: '모델 집계' });
+    expect(textOf(within(modelTable).getByRole('row', { name: /safe-model-beta/ }))).toContain(
+      '33,456'
     );
-    expect(screen.getByLabelText('SourceName distribution chart data').textContent).toContain(
-      'safe-source-name-alt: 43,456 tokens, 17 events'
-    );
-    expect(screen.getByLabelText('Dashboard breakdown tables')).toBeTruthy();
-    expect(screen.getByLabelText('By Model breakdown table')).toBeTruthy();
-    expect(screen.getByLabelText('By Agent breakdown table')).toBeTruthy();
-    expect(screen.getByLabelText('By Source breakdown table')).toBeTruthy();
-    expect(screen.getByLabelText('By Source Name breakdown table')).toBeTruthy();
+    await chooseDimension('도구 이름');
+    const sourceNameTable = screen.getByRole('table', { name: '도구 이름 집계' });
+    expect(
+      textOf(within(sourceNameTable).getByRole('row', { name: /safe-source-name-alt/ }))
+    ).toContain('43,456');
+
     openView('일별 기록');
-    expect(screen.getByRole('img', { name: 'Cost over time chart' })).toBeTruthy();
+    const dailyTable = screen.getByRole('table', { name: '일별 토큰과 API 환산 비용' });
+    expect(textOf(within(dailyTable).getByRole('row', { name: /2026-06-07/ }))).toContain(
+      '4,00020$4.44가격 확인분'
+    );
+
+    await openHealth('세션');
     const sessions = screen.getByLabelText('Session metrics panel');
     expect(textOf(sessions)).toContain('Session count');
     expect(textOf(sessions)).toContain('2');
@@ -144,7 +136,7 @@ describe('desktop renderer shell', () => {
     expect(textOf(sessionTable)).toContain('hashed-session-beta');
     expect(textOf(sessionTable)).toContain('unknown');
 
-    openView('사용량 개요');
+    await openHealth('비용·예산');
     const diagnostics = screen.getByLabelText('Budget and pricing diagnostics panel');
     expect(textOf(diagnostics)).toContain('Budget and pricing diagnostics');
     expect(textOf(diagnostics)).toContain('current month');
@@ -166,7 +158,8 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
-    const panel = await screen.findByLabelText('Insights and trends panel');
+    await openHealth('추가 분석');
+    const panel = screen.getByLabelText('Insights and trends panel');
     expect(textOf(panel)).toContain('Cache efficiency');
     expect(textOf(panel)).toContain('28%');
     expect(textOf(panel)).toContain('Unknown pricing impact');
@@ -256,7 +249,8 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
-    const panel = await screen.findByLabelText('Insights and trends panel');
+    await openHealth('추가 분석');
+    const panel = screen.getByLabelText('Insights and trends panel');
     expect(textOf(panel)).toContain('Cache efficiency');
     expect(textOf(panel)).toContain('insufficient-data');
     expect(textOf(panel)).toContain('Unknown pricing impact');
@@ -332,7 +326,8 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
-    const panel = await screen.findByLabelText('Insights and trends panel');
+    await openHealth('추가 분석');
+    const panel = screen.getByLabelText('Insights and trends panel');
     expect(textOf(panel)).toContain('withheld label');
     expect(container.textContent).not.toContain(unsafeSentinel);
     expect(container.textContent).not.toContain(unsafePath);
@@ -379,10 +374,10 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
-    const filters = await screen.findByLabelText('UTC date filters');
-    fireEvent.click(within(filters).getByText('기간 직접 선택'));
-    const fromDate = within(filters).getByLabelText<HTMLInputElement>('From date UTC');
-    const toDate = within(filters).getByLabelText<HTMLInputElement>('To date UTC');
+    const filters = await screen.findByLabelText('UTC 날짜 필터');
+    fireEvent.click(within(filters).getByRole('button', { name: '기간 직접 선택' }));
+    const fromDate = within(filters).getByLabelText<HTMLInputElement>('시작일 (UTC)');
+    const toDate = within(filters).getByLabelText<HTMLInputElement>('종료일 (UTC)');
     await waitFor(() => {
       expect(fromDate.value).toBe('');
       expect(toDate.value).toBe('');
@@ -395,7 +390,7 @@ describe('desktop renderer shell', () => {
     });
     fireEvent.click(
       within(filters).getByRole('button', {
-        name: 'Apply UTC date filter'
+        name: '기간 적용'
       })
     );
 
@@ -405,8 +400,13 @@ describe('desktop renderer shell', () => {
         to: '2026-05-01'
       })
     );
-    expect(textOf(await screen.findByLabelText('Dashboard summary cards'))).toContain('300');
-    expect(textOf(screen.getByLabelText('UTC date filters'))).toContain('2026-05-01 to 2026-05-01');
+    await waitFor(() =>
+      expect(textOf(screen.getByLabelText('선택 기간 사용량 요약'))).toContain('총 토큰300')
+    );
+    expect(textOf(within(filters).getByRole('status'))).toBe('2026-05-01UTC');
+    expect(
+      within(filters).getByRole('button', { name: '기간 직접 선택' }).getAttribute('aria-expanded')
+    ).toBe('false');
   });
 
   it('blocks invalid UTC date ranges before calling preload', async () => {
@@ -420,30 +420,26 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
-    const filters = await screen.findByLabelText('UTC date filters');
-    fireEvent.click(within(filters).getByText('기간 직접 선택'));
+    const filters = await screen.findByLabelText('UTC 날짜 필터');
+    fireEvent.click(within(filters).getByRole('button', { name: '기간 직접 선택' }));
     await waitFor(() =>
       expect(
-        within(filters)
-          .getByRole('button', { name: 'Apply UTC date filter' })
-          .hasAttribute('disabled')
+        within(filters).getByRole('button', { name: '기간 적용' }).hasAttribute('disabled')
       ).toBe(false)
     );
-    fireEvent.change(within(filters).getByLabelText('From date UTC'), {
+    fireEvent.change(within(filters).getByLabelText('시작일 (UTC)'), {
       target: { value: '2026-05-02' }
     });
-    fireEvent.change(within(filters).getByLabelText('To date UTC'), {
+    fireEvent.change(within(filters).getByLabelText('종료일 (UTC)'), {
       target: { value: '2026-05-01' }
     });
     fireEvent.click(
       within(filters).getByRole('button', {
-        name: 'Apply UTC date filter'
+        name: '기간 적용'
       })
     );
 
-    expect(textOf(screen.getByLabelText('UTC filter validation'))).toContain(
-      'From date must be on or before to date.'
-    );
+    expect(textOf(within(filters).getByRole('alert'))).toContain('시작일이 종료일보다 늦습니다.');
     expect(getSnapshot).toHaveBeenCalledTimes(1);
     expect(refresh).not.toHaveBeenCalled();
   });
@@ -497,11 +493,14 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
-    expect(textOf(await screen.findByLabelText('Filtered empty dashboard state'))).toContain(
-      'No usage events match the current UTC date filter.'
-    );
-    expect(screen.queryByLabelText('Setup needed dashboard state')).toBeNull();
+    const empty = await screen.findByRole('region', { name: '선택한 기간에 사용 기록이 없습니다' });
+    expect(within(empty).getByRole('button', { name: '전체 기록 보기' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '로컬 사용량을 연결하세요' })).toBeNull();
+
     openView('일별 기록');
+    expect(screen.getByRole('region', { name: '선택한 기간에 사용 기록이 없습니다' })).toBeTruthy();
+
+    await openHealth('세션');
     expect(textOf(screen.getByLabelText('Session interval summaries'))).toContain(
       'No session intervals in this filtered window'
     );
@@ -525,8 +524,8 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
-    openView('일별 기록');
-    const sessionTable = await screen.findByLabelText('Session interval summaries');
+    await openHealth('세션');
+    const sessionTable = screen.getByLabelText('Session interval summaries');
     expect(textOf(sessionTable)).toContain('withheld label');
     expect(container.textContent).not.toContain(rawSessionSentinel);
     expect(container.textContent).not.toContain(unsafePath);
@@ -555,20 +554,22 @@ describe('desktop renderer shell', () => {
     render(<App />);
 
     openView('도구·모델');
-    const agentTable = await screen.findByLabelText('By Agent breakdown table');
+    await chooseDimension('에이전트');
+    const agentTable = screen.getByRole('table', { name: '에이전트 집계' });
     expect(breakdownRowLabels(agentTable)).toEqual(['zeta-agent', 'middle-agent', 'alpha-agent']);
 
     fireEvent.click(
       within(agentTable).getByRole('button', {
-        name: 'Sort By Agent by Group'
+        name: '그룹 기준 정렬'
       })
     );
     expect(breakdownRowLabels(agentTable)).toEqual(['alpha-agent', 'middle-agent', 'zeta-agent']);
 
-    const sourceTable = screen.getByLabelText('By Source breakdown table');
+    await chooseDimension('도구');
+    const sourceTable = screen.getByRole('table', { name: '도구 집계' });
     fireEvent.click(
       within(sourceTable).getByRole('button', {
-        name: 'Sort By Source by Events'
+        name: '이벤트 기준 정렬'
       })
     );
     expect(breakdownRowLabels(sourceTable)).toEqual([
@@ -595,7 +596,7 @@ describe('desktop renderer shell', () => {
     render(<App />);
 
     openView('도구·모델');
-    const modelTable = await screen.findByLabelText('By Model breakdown table');
+    const modelTable = await screen.findByRole('table', { name: '모델 집계' });
     expect(breakdownRowLabels(modelTable)).toEqual([
       'safe-model-large',
       'safe-model-medium',
@@ -603,22 +604,27 @@ describe('desktop renderer shell', () => {
     ]);
 
     fireEvent.click(
+      within(modelTable).getByRole('button', { name: 'safe-model-medium 상세 보기' })
+    );
+    const drilldown = screen.getByLabelText('그룹 상세');
+    expect(within(drilldown).getByRole('heading', { name: 'safe-model-medium' })).toBeTruthy();
+
+    fireEvent.click(
       within(modelTable).getByRole('button', {
-        name: 'Show details for safe-model-large in By Model'
+        name: 'safe-model-large 상세 보기'
       })
     );
 
-    const drilldown = screen.getByLabelText('Breakdown drilldown panel');
-    expect(textOf(drilldown)).toContain('safe-model-large');
-    expect(textOf(drilldown)).toContain('Events11');
-    expect(textOf(drilldown)).toContain('Input tokens45,000');
-    expect(textOf(drilldown)).toContain('Output tokens30,000');
-    expect(textOf(drilldown)).toContain('Cached tokens15,000');
-    expect(textOf(drilldown)).toContain('Reasoning tokens0');
-    expect(textOf(drilldown)).toContain('Total tokens90,000');
-    expect(textOf(drilldown)).toContain('Estimated cost$0.90');
-    expect(textOf(drilldown)).toContain('Top related modelsafe-model');
-    expect(textOf(drilldown)).toContain('Top related agentsafe-agent');
+    expect(within(drilldown).getByRole('heading', { name: 'safe-model-large' })).toBeTruthy();
+    expect(textOf(drilldown)).toContain('이벤트11');
+    expect(textOf(drilldown)).toContain('입력 토큰45,000');
+    expect(textOf(drilldown)).toContain('출력 토큰30,000');
+    expect(textOf(drilldown)).toContain('캐시 토큰15,000');
+    expect(textOf(drilldown)).toContain('추론 토큰0');
+    expect(textOf(drilldown)).toContain('총 토큰90,000');
+    expect(textOf(drilldown)).toContain('API 환산 비용$0.90');
+    expect(textOf(drilldown)).toContain('대표 모델safe-model');
+    expect(textOf(drilldown)).toContain('대표 에이전트safe-agent');
   });
 
   it('withholds sentinel-like and path-like breakdown labels from tables and drilldowns', async () => {
@@ -647,7 +653,7 @@ describe('desktop renderer shell', () => {
     const { container } = render(<App />);
 
     openView('도구·모델');
-    const modelTable = await screen.findByLabelText('By Model breakdown table');
+    const modelTable = await screen.findByRole('table', { name: '모델 집계' });
     expect(textOf(modelTable)).toContain('withheld label');
     expect(container.textContent).not.toContain(unsafePath);
     expect(container.textContent).not.toContain(unsafeSql);
@@ -656,15 +662,24 @@ describe('desktop renderer shell', () => {
 
     fireEvent.click(
       within(modelTable).getByRole('button', {
-        name: 'Show details for withheld label in By Model'
+        name: 'withheld label 상세 보기'
       })
     );
 
-    const drilldown = screen.getByLabelText('Breakdown drilldown panel');
+    const drilldown = screen.getByLabelText('그룹 상세');
     expect(textOf(drilldown)).toContain('withheld label');
     expect(textOf(drilldown)).not.toContain(unsafePath);
     expect(textOf(drilldown)).not.toContain(unsafeSentinel);
     expect(textOf(drilldown)).not.toContain(unsafeMetadata);
+
+    for (const dimension of ['에이전트', '도구', '도구 이름'] as const) {
+      await chooseDimension(dimension);
+      const table = screen.getByRole('table', { name: `${dimension} 집계` });
+      expect(within(table).getByRole('button', { name: 'withheld label 상세 보기' })).toBeTruthy();
+      expect(container.textContent).not.toContain(unsafeSql);
+      expect(container.textContent).not.toContain(unsafeSentinel);
+      expect(container.textContent).not.toContain(unsafeMetadata);
+    }
   });
 
   it('renders empty chart states with deterministic accessible SVG output', async () => {
@@ -683,21 +698,18 @@ describe('desktop renderer shell', () => {
     render(<App />);
 
     const usageChart = await screen.findByRole('img', {
-      name: 'Usage over time chart'
+      name: '일별 토큰 추이'
     });
     expect(usageChart.querySelector('path.chart-line')).toBeNull();
-    expect(textOf(screen.getByLabelText('Usage over time chart data'))).toContain(
-      'No usage data available'
+    fireEvent.click(screen.getByText('차트 수치 보기'));
+    expect(textOf(screen.getByLabelText('일별 토큰 추이 data'))).toContain(
+      '표시할 사용 기록이 없습니다'
     );
+
     openView('도구·모델');
-    expect(
-      screen
-        .getByRole('img', { name: 'Model distribution chart' })
-        .querySelectorAll('circle.donut-segment')
-    ).toHaveLength(0);
-    expect(textOf(screen.getByLabelText('Model distribution chart data'))).toContain(
-      'No model distribution available'
-    );
+    const models = screen.getByRole('table', { name: '모델 집계' });
+    expect(textOf(models)).toContain('선택한 기간에 사용량이 없습니다.');
+    expect(textOf(screen.getByLabelText('그룹 상세'))).toContain('상세를 표시할 그룹이 없습니다.');
   });
 
   it('renders a single-point line chart deterministically', async () => {
@@ -724,7 +736,7 @@ describe('desktop renderer shell', () => {
     render(<App />);
 
     const usageChart = await screen.findByRole('img', {
-      name: 'Usage over time chart'
+      name: '일별 토큰 추이'
     });
     expect(usageChart.querySelector('path.chart-line')?.getAttribute('d')).toBe('M 160 24');
     expect(usageChart.querySelector('circle.chart-point')?.getAttribute('cx')).toBe('160');
@@ -778,16 +790,20 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
-    const summary = await screen.findByLabelText('Dashboard summary cards');
-    expect(textOf(summary)).toContain('Estimated cost');
-    expect(textOf(summary)).toContain('unknown');
-    expect(textOf(summary)).toContain('3 unknown pricing events');
+    const summary = await screen.findByLabelText('선택 기간 사용량 요약');
+    expect(textOf(summary)).toContain('API 환산 비용가격 미확인');
+    expect(textOf(summary)).not.toContain('$0.00');
+    fireEvent.click(screen.getByRole('button', { name: 'API 비용' }));
+    fireEvent.click(screen.getByText('차트 수치 보기'));
+    expect(textOf(screen.getByLabelText('일별 API 환산 비용 추이 data'))).toContain(
+      '가격 미확인 · 이벤트 3개'
+    );
+    expect(container.textContent).not.toContain('$0.00');
+
+    await openHealth('비용·예산');
     expect(textOf(screen.getByLabelText('Budget and pricing diagnostics panel'))).toContain(
       'unknown'
     );
-    expect(container.textContent).not.toContain('$0.00');
-    openView('일별 기록');
-    expect(textOf(screen.getByLabelText('Cost over time chart data'))).toContain('unknown cost');
     expect(container.textContent).not.toContain('$0.00');
   });
 
@@ -820,7 +836,8 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
-    const diagnostics = await screen.findByLabelText('Budget and pricing diagnostics panel');
+    await openHealth('비용·예산');
+    const diagnostics = screen.getByLabelText('Budget and pricing diagnostics panel');
     expect(textOf(diagnostics)).toContain('No budget thresholds configured');
     expect(textOf(diagnostics)).toContain('negative-cache');
     expect(textOf(diagnostics)).toContain('add custom price');
@@ -834,41 +851,19 @@ describe('desktop renderer shell', () => {
     expect(containsPrivacySentinel(container.textContent)).toBe(false);
   });
 
-  it('renders incomplete date ranges as unknown', async () => {
+  it.each([
+    { filters: { from: null, to: '2026-06-07' }, expected: '2026-06-07까지UTC' },
+    { filters: { from: '2026-06-01', to: null }, expected: '2026-06-01부터UTC' }
+  ])('represents an open-ended UTC date filter faithfully', async ({ filters, expected }) => {
     installTokenwatchApi({
-      getSnapshot: vi.fn(async () =>
-        populatedSnapshot({
-          dateRange: { start: null, end: '2026-06-07T12:00:00.000Z' }
-        })
-      ),
+      getSnapshot: vi.fn(async () => populatedSnapshot({ filters })),
       getStatus: vi.fn(async () => appStatus('ready'))
     });
 
     render(<App />);
 
-    const summary = await screen.findByLabelText('Dashboard summary cards');
-    expect(textOf(summary)).toContain('Date range');
-    expect(textOf(summary)).toContain('unknown');
-    expect(textOf(summary)).not.toContain('Jun 7, 2026');
-
-    cleanup();
-    Reflect.deleteProperty(window, 'tokenwatch');
-
-    installTokenwatchApi({
-      getSnapshot: vi.fn(async () =>
-        populatedSnapshot({
-          dateRange: { start: '2026-06-01T00:00:00.000Z', end: null }
-        })
-      ),
-      getStatus: vi.fn(async () => appStatus('ready'))
-    });
-
-    render(<App />);
-
-    const nextSummary = await screen.findByLabelText('Dashboard summary cards');
-    expect(textOf(nextSummary)).toContain('Date range');
-    expect(textOf(nextSummary)).toContain('unknown');
-    expect(textOf(nextSummary)).not.toContain('Jun 1, 2026');
+    const panel = await screen.findByLabelText('UTC 날짜 필터');
+    expect(textOf(within(panel).getByRole('status'))).toBe(expected);
   });
 
   it('withholds unsafe chart keys before rendering chart text', async () => {
@@ -907,24 +902,31 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
-    const usageChartData = await screen.findByLabelText('Usage over time chart data');
-    expect(textOf(usageChartData)).toContain('withheld label: 100 tokens across 1 events');
+    await screen.findByRole('img', { name: '일별 토큰 추이' });
+    fireEvent.click(screen.getByText('차트 수치 보기'));
+    const usageChartData = screen.getByLabelText('일별 토큰 추이 data');
+    expect(textOf(usageChartData)).toContain('withheld label: 100 토큰 · 이벤트 1개');
     expect(container.textContent).not.toContain(unsafePath);
+
+    fireEvent.click(screen.getByRole('button', { name: 'API 비용' }));
+    const costChartData = screen.getByLabelText('일별 API 환산 비용 추이 data');
+    expect(textOf(costChartData)).toContain('withheld label: $0.10');
+    expect(container.textContent).not.toContain(unsafePrompt);
+
     openView('일별 기록');
-    const costChartData = screen.getByLabelText('Cost over time chart data');
-    expect(textOf(costChartData)).toContain('withheld label: $0.10 estimated');
-    expect(container.textContent).not.toContain(unsafePrompt);
-    openView('도구·모델');
-    const modelChart = screen.getByRole('img', {
-      name: 'Model distribution chart'
-    });
-    const sourceNameChartData = screen.getByLabelText('SourceName distribution chart data');
-    expect(modelChart.textContent).toContain('withheld label');
-    expect(textOf(sourceNameChartData)).toContain('withheld label: 300 tokens, 3 events');
+    const dailyTable = screen.getByRole('table', { name: '일별 토큰과 API 환산 비용' });
+    expect(within(dailyTable).getByRole('rowheader', { name: 'withheld label' })).toBeTruthy();
     expect(container.textContent).not.toContain(unsafePath);
-    expect(container.textContent).not.toContain(unsafeSql);
-    expect(container.textContent).not.toContain(unsafePrompt);
+
+    openView('도구·모델');
+    const models = screen.getByRole('table', { name: '모델 집계' });
+    expect(textOf(models)).toContain('withheld label');
     expect(container.textContent).not.toContain(unsafeRawPath);
+
+    await chooseDimension('도구 이름');
+    const sourceNames = screen.getByRole('table', { name: '도구 이름 집계' });
+    expect(textOf(sourceNames)).toContain('withheld label');
+    expect(container.textContent).not.toContain(unsafeSql);
     expect(containsPrivacySentinel(container.textContent)).toBe(false);
   });
 
@@ -933,21 +935,15 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
-    expect((await screen.findByLabelText('Setup needed dashboard state')).textContent).toContain(
-      'No usage data yet.'
+    const setup = await screen.findByRole('region', { name: '로컬 사용량을 연결하세요' });
+    expect(textOf(setup)).toContain('tokenwatch doctor --sources');
+    expect(within(setup).getByRole('button', { name: '로컬 데이터 다시 확인' })).toBeTruthy();
+    expect(textOf(screen.getByRole('status', { name: '로컬 데이터 상태' }))).toContain(
+      '로컬 사용량 수집 필요'
     );
-    expect(screen.getByLabelText('Database and refresh status').textContent).toContain(
-      'DatabaseSetup needed'
-    );
-    expect(screen.getByLabelText('Database and refresh status').textContent).toContain(
-      'Last refreshedNot refreshed yet'
-    );
-    expect(screen.getByLabelText('Setup needed dashboard state').textContent).not.toContain(
-      unsafePath
-    );
-    expect(screen.getByLabelText('Setup needed dashboard state').textContent).not.toContain(
-      unsafeSql
-    );
+    expect(screen.queryByLabelText('마지막 갱신')).toBeNull();
+    expect(textOf(setup)).not.toContain(unsafePath);
+    expect(textOf(setup)).not.toContain(unsafeSql);
   });
 
   it('renders a sanitized error state when preload rejects with unsafe technical details', async () => {
@@ -960,10 +956,9 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
-    const error = await screen.findByLabelText('Sanitized dashboard error');
-    expect(error.textContent).toContain('Dashboard unavailable');
-    expect(error.textContent).toContain('error: dashboard_unavailable');
-    expect(error.textContent).toContain('Code: dashboard_unavailable');
+    const error = await screen.findByRole('alert');
+    expect(error.textContent).toContain('로컬 데이터를 불러오지 못했습니다');
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy();
     expect(error.textContent).not.toContain(unsafePath);
     expect(error.textContent).not.toContain(unsafeSql);
     expect(error.textContent).not.toContain(unsafeSentinel);
@@ -991,30 +986,35 @@ describe('desktop renderer shell', () => {
 
     render(<App />);
 
-    expect((await screen.findByLabelText('Dashboard summary cards')).textContent).toContain(
+    expect((await screen.findByLabelText('선택 기간 사용량 요약')).textContent).toContain(
       '123,456'
     );
-    expect(screen.getByLabelText('Database and refresh status').textContent).toContain(
-      'Last refreshedJun 7, 2026'
+    expect(screen.getByLabelText('마지막 갱신').getAttribute('datetime')).toBe(
+      '2026-06-07T12:00:00.000Z'
     );
 
     const button = await screen.findByRole('button', {
-      name: 'Refresh dashboard snapshot'
+      name: '로컬 데이터 새로고침'
     });
     fireEvent.click(button);
 
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     await waitFor(() =>
-      expect(screen.getByLabelText('Dashboard summary cards').textContent).toContain('654,321')
+      expect(screen.getByLabelText('선택 기간 사용량 요약').textContent).toContain('654,321')
     );
-    expect(screen.getByLabelText('Database and refresh status').textContent).toContain('13:30 UTC');
+    expect(screen.getByLabelText('마지막 갱신').getAttribute('datetime')).toBe(
+      '2026-06-07T13:30:00.000Z'
+    );
   });
 
   it('renders sanitized refresh failure without replacing the safe dashboard', async () => {
     const unsafeSentinel = ['RAW_PATH', '_SENTINEL_DO_NOT_LEAK'].join('');
-    const refresh = vi.fn(async () => {
-      throw new Error(`refresh failed for ${unsafePath} ${unsafeSql} ${unsafeSentinel}`);
-    });
+    const refresh = vi
+      .fn<() => Promise<DesktopDashboardSnapshot>>()
+      .mockRejectedValueOnce(
+        new Error(`refresh failed for ${unsafePath} ${unsafeSql} ${unsafeSentinel}`)
+      )
+      .mockResolvedValueOnce(populatedSnapshot({ totals: { events: 48, tokens: 125000 } }));
     installTokenwatchApi({
       getSnapshot: vi.fn(async () => populatedSnapshot()),
       refresh,
@@ -1023,20 +1023,27 @@ describe('desktop renderer shell', () => {
 
     const { container } = render(<App />);
 
-    expect(await screen.findByLabelText('Dashboard summary cards')).toBeTruthy();
+    expect(await screen.findByLabelText('선택 기간 사용량 요약')).toBeTruthy();
     fireEvent.click(
       await screen.findByRole('button', {
-        name: 'Refresh dashboard snapshot'
+        name: '로컬 데이터 새로고침'
       })
     );
 
-    const error = await screen.findByLabelText('Sanitized dashboard error');
-    expect(error.textContent).toContain('error: refresh_failed');
-    expect(error.textContent).toContain('Code: refresh_failed');
+    const error = await screen.findByRole('alert');
+    expect(error.textContent).toContain('로컬 데이터를 갱신하지 못했습니다');
+    expect(error.textContent).toContain('마지막으로 불러온 데이터를 표시하고 있습니다.');
+    expect(textOf(screen.getByLabelText('선택 기간 사용량 요약'))).toContain('123,456');
     expect(container.textContent).not.toContain(unsafePath);
     expect(container.textContent).not.toContain(unsafeSql);
     expect(container.textContent).not.toContain(unsafeSentinel);
     expect(containsPrivacySentinel(container.textContent)).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    await waitFor(() =>
+      expect(textOf(screen.getByLabelText('선택 기간 사용량 요약'))).toContain('125,000')
+    );
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('keeps auto-refresh off by default', async () => {
@@ -1049,7 +1056,7 @@ describe('desktop renderer shell', () => {
     try {
       render(<App />);
 
-      await screen.findByLabelText('Dashboard summary cards');
+      await screen.findByLabelText('선택 기간 사용량 요약');
       await act(async () => {
         for (const [callback] of intervalSpy.mock.calls.filter(
           ([handler]) => handler.name !== 'checkRealTimersCallback'

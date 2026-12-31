@@ -72,7 +72,7 @@ const visible = (state: 'visible' | 'hidden') => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
   fireEvent(document, new Event('visibilitychange'));
 };
-const codex = () => within(screen.getByRole('region', { name: 'Codex 구독' }));
+const codex = () => within(screen.getByRole('region', { name: 'Codex 구독 상세' }));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -103,30 +103,40 @@ describe('subscription dashboard', () => {
       install({ getSnapshot: vi.fn(async () => denied) });
       render(<SubscriptionDashboard />);
       await settle();
-      expect(codex().getByText(label)).toBeTruthy();
+      expect(screen.getByRole('button', { name: `Codex ${label}` })).toBeTruthy();
       expect(codex().getByText(message)).toBeTruthy();
       expect(codex().queryByRole('progressbar')).toBeNull();
       expect(codex().queryByText(/% 남음|지난 조회/)).toBeNull();
       expect(codex().queryByText(/^리셋/)).toBeNull();
-      const detail = within(screen.getByRole('region', { name: 'Codex 구독 상세' }));
-      expect(detail.getByText(label)).toBeTruthy();
-      expect(detail.queryByRole('progressbar')).toBeNull();
-      expect(detail.queryByText(/^리셋/)).toBeNull();
     }
   );
 
-  it('keeps provider headings outside selection buttons and preserves pressed state', async () => {
+  it('keeps status in provider controls and shows quota data once for the selected provider', async () => {
     install();
     render(<SubscriptionDashboard />);
     await settle();
-    const region = screen.getByRole('region', { name: 'Claude 구독' });
-    const heading = within(region).getByRole('heading', { level: 3, name: /Claude/ });
-    const select = within(heading).getByRole('button', { name: /Claude/ });
-    expect(select.querySelector('h3')).toBeNull();
-    expect(select.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(select);
-    expect(select.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('region', { name: 'Claude 구독 상세' })).toBeTruthy();
+    const providers = within(screen.getByRole('group', { name: '구독 공급자' }));
+    const codexButton = providers.getByRole('button', { name: 'Codex 조회 가능', pressed: true });
+    const claudeButton = providers.getByRole('button', {
+      name: 'Claude 설정 필요',
+      pressed: false
+    });
+    expect(codexButton.getAttribute('aria-controls')).toBe('subscription-detail');
+    expect(providers.queryByText('80% 남음')).toBeNull();
+    expect(screen.getAllByText('80% 남음')).toHaveLength(1);
+
+    fireEvent.click(claudeButton);
+    expect(claudeButton.getAttribute('aria-pressed')).toBe('true');
+    expect(codexButton.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('region', { name: 'Codex 구독 상세' })).toBeNull();
+    const claude = within(screen.getByRole('region', { name: 'Claude 구독 상세' }));
+    expect(
+      claude.getByText(
+        'Claude Code의 공식 상태줄 입력을 TokenWatch CLI로 기록하면 한도를 확인할 수 있습니다'
+      )
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Codex 한도 갱신' })).toBeTruthy();
+    expect(screen.queryByText('80% 남음')).toBeNull();
   });
 
   it('initially reads only cached metadata and never starts quota polling by itself', async () => {
@@ -148,8 +158,8 @@ describe('subscription dashboard', () => {
         snapshot([
           quota({ remainingPercent: 0, usedPercent: 100 }),
           quota({ windowSeconds: 604800, remainingPercent: null, usedPercent: null }),
-          quota({ windowSeconds: null, remainingPercent: null, usedPercent: null }),
-          quota({ windowSeconds: 7200, remainingPercent: 33, usedPercent: 67 })
+          quota({ windowSeconds: null, remainingPercent: null, usedPercent: null, resetAt: null }),
+          quota({ windowSeconds: 7200, remainingPercent: 100 - 67.1, usedPercent: 67.1 })
         ])
     });
     render(<SubscriptionDashboard />);
@@ -159,12 +169,14 @@ describe('subscription dashboard', () => {
     expect(codex().getByText('한도')).toBeTruthy();
     expect(codex().getByText('2시간')).toBeTruthy();
     expect(codex().getByText('0% 남음')).toBeTruthy();
+    expect(codex().getByText('32.9% 남음')).toBeTruthy();
     expect(codex().getAllByText('한도 확인 필요')).toHaveLength(2);
+    expect(codex().getByText('리셋 시각 미확인')).toBeTruthy();
     expect(
       codex()
         .getAllByRole('progressbar')
         .map((bar) => bar.getAttribute('value'))
-    ).toEqual(['0', '33']);
+    ).toEqual(['0', String(100 - 67.1)]);
     expect(codex().getAllByLabelText(/^리셋 /)[0]?.textContent).toContain('2시간 후');
     expect(
       codex()
@@ -233,10 +245,11 @@ describe('subscription dashboard', () => {
     });
     render(<SubscriptionDashboard />);
     await settle();
-    expect(screen.getAllByText('조회 불가')).toHaveLength(4);
+    expect(screen.getByRole('status').textContent).toBe('구독 조회 실패');
+    expect(codex().getByText('Codex 한도 갱신으로 다시 확인할 수 있습니다')).toBeTruthy();
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(document.body.textContent).not.toMatch(/SENTINEL|0%/);
-    fireEvent.click(screen.getByRole('button', { name: '구독 갱신' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Codex 한도 갱신' }));
     await settle();
     expect(api.refresh).toHaveBeenCalledTimes(1);
     expect(codex().getByText('80% 남음')).toBeTruthy();
@@ -251,7 +264,8 @@ describe('subscription dashboard', () => {
     install({ getSnapshot: async () => unavailable });
     render(<SubscriptionDashboard />);
     await settle();
-    expect(codex().getAllByText('권한 필요')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Codex 권한 필요' })).toBeTruthy();
+    expect(codex().getByText('현재 계정으로 구독 한도를 조회할 권한이 없습니다')).toBeTruthy();
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(document.body.textContent).not.toMatch(/로그인|설치|0%/);
   });
@@ -265,13 +279,17 @@ describe('subscription dashboard', () => {
     render(<SubscriptionDashboard />);
     await settle();
     fireEvent.click(screen.getByRole('button', { name: /Cursor/ }));
-    fireEvent.click(screen.getByRole('button', { name: '구독 갱신' }));
+    const cursor = within(screen.getByRole('region', { name: 'Cursor 구독 상세' }));
+    expect(cursor.getByText('Cursor 개인 구독 한도 조회를 지원하지 않습니다')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Codex 한도 갱신' }));
     await settle();
     expect(api.refresh).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: /Cursor/ }).getAttribute('aria-pressed')).toBe(
       'true'
     );
     expect(screen.getByRole('region', { name: 'Cursor 구독 상세' })).toBeTruthy();
+    expect(screen.queryByText('80% 남음')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Codex 조회 가능' }));
     expect(codex().getByText('80% 남음')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('구독 조회 실패');
     expect(document.body.textContent).not.toMatch(
@@ -283,7 +301,7 @@ describe('subscription dashboard', () => {
     const api = install();
     render(<SubscriptionDashboard />);
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: '구독 갱신' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Codex 한도 갱신' }));
     await settle();
     await act(async () => vi.advanceTimersByTime(60_000));
     expect(api.refresh).toHaveBeenCalledTimes(2);
@@ -305,14 +323,17 @@ describe('subscription dashboard', () => {
       refresh: vi.fn(() => pending.promise)
     });
     render(<SubscriptionDashboard />);
-    fireEvent.click(screen.getByRole('button', { name: '구독 갱신' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Codex 한도 갱신' }));
+    expect(
+      (screen.getByRole('button', { name: 'Codex 한도 갱신 중' }) as HTMLButtonElement).disabled
+    ).toBe(true);
     await act(async () =>
       pending.resolve(snapshot([quota({ remainingPercent: 25, usedPercent: 75 })]))
     );
     await act(async () => initial.resolve(snapshot()));
     expect(codex().getByText('25% 남음')).toBeTruthy();
     expect(codex().queryByText('80% 남음')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '구독 갱신' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Codex 한도 갱신' }));
     await settle();
     const next = createDeferred<DesktopSubscriptionSnapshot>();
     vi.mocked(api.refresh).mockImplementation(() => next.promise);
@@ -336,7 +357,7 @@ describe('subscription dashboard', () => {
       const view = render(<SubscriptionDashboard />);
       if (kind === 'refresh') {
         await settle();
-        fireEvent.click(screen.getByRole('button', { name: '구독 갱신' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Codex 한도 갱신' }));
       }
       view.unmount();
       await act(async () => pending.resolve(snapshot()));
@@ -353,7 +374,7 @@ describe('subscription dashboard', () => {
     'keeps subscriptions independent of local usage database %s',
     async (state) => {
       const pending = createDeferred<ReturnType<typeof setupSnapshot>>();
-      install();
+      const subscriptions = install();
       const api: TokenWatchDesktopApi = {
         ...window.tokenwatch,
         dashboard: {
@@ -371,9 +392,15 @@ describe('subscription dashboard', () => {
       Object.defineProperty(window, 'tokenwatch', { configurable: true, value: api });
       render(<App />);
       await settle();
-      expect(screen.getByRole('complementary', { name: '구독 한도' })).toBeTruthy();
+      expect(subscriptions.getSnapshot).not.toHaveBeenCalled();
+      const navigation = within(screen.getByRole('navigation', { name: '사용량 탐색' }));
+      fireEvent.click(navigation.getByRole('button', { name: '구독 한도' }));
+      await settle();
+      expect(screen.getByRole('region', { name: '구독 한도' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: '구독 한도' })).toBeTruthy();
       expect(codex().getByText('80% 남음')).toBeTruthy();
       expect(screen.getByRole('button', { name: '화면 설정' })).toBeTruthy();
+      expect(subscriptions.getSnapshot).toHaveBeenCalledTimes(1);
     }
   );
 });

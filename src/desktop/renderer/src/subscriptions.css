@@ -1,15 +1,3 @@
-.desktop-dashboard-grid {
-  align-items: start;
-  display: grid;
-  gap: var(--space-5);
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
-}
-
-.local-dashboard,
-.subscription-dashboard {
-  min-width: 0;
-}
-
 .period-trend {
   margin-top: var(--space-3);
 }
@@ -37,122 +25,245 @@
 }
 
 .subscription-dashboard {
-  background: var(--surface);
   color: var(--text);
+  container-type: inline-size;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .subscription-heading,
-.subscription-window-heading {
-  align-items: center;
+.subscription-detail-heading {
+  align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-3);
   justify-content: space-between;
 }
 
 .subscription-heading {
-  margin-bottom: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-5);
 }
 
 .subscription-heading h2 {
+  font-size: clamp(1.35rem, 3cqi, 1.85rem);
+  letter-spacing: -0.025em;
   margin: 0;
 }
 
-.subscription-cards {
+.subscription-refresh {
+  align-items: center;
+  display: inline-flex;
+  font-size: 0.85rem;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.subscription-refresh svg {
+  flex: none;
+}
+
+.subscription-providers {
+  border-block: 1px solid var(--line);
   display: grid;
-  gap: var(--space-3);
-}
-
-.subscription-card,
-.subscription-detail {
-  background: var(--inset);
-  border: 1px solid var(--line);
-  border-radius: var(--corner);
-  min-width: 0;
-  padding: var(--space-3);
-}
-
-.subscription-card.is-selected {
-  border-color: var(--accent);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .subscription-select {
-  align-items: center;
+  align-items: baseline;
   background: transparent;
   border: 0;
   color: var(--text);
   cursor: pointer;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-3);
   justify-content: space-between;
-  min-height: 32px;
-  padding: 0;
+  min-height: 46px;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  position: relative;
   text-align: left;
-  width: 100%;
 }
 
-.subscription-select .subscription-status,
-.subscription-metadata,
-.subscription-window time,
-.subscription-history {
+.subscription-select + .subscription-select {
+  border-inline-start: 1px solid var(--line);
+}
+
+.subscription-select:hover,
+.subscription-select[aria-pressed='true'] {
+  background: var(--raised);
+}
+
+.subscription-select[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.subscription-select[aria-pressed='true']::after {
+  background: var(--accent);
+  bottom: -1px;
+  content: '';
+  height: 2px;
+  inset-inline: var(--space-4);
+  position: absolute;
+}
+
+.subscription-select:focus-visible {
+  outline-offset: -3px;
+}
+
+.subscription-provider-status,
+.subscription-cached,
+.subscription-window-source,
+.subscription-window-reset,
+.subscription-history,
+.subscription-empty {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.85rem;
 }
 
+.subscription-provider-status[data-availability='usage-blocked'],
+.subscription-provider-status[data-availability='error'],
 .subscription-failure {
   color: var(--shortage);
-  font-size: 0.8rem;
 }
 
-.subscription-cached {
-  color: var(--muted);
-  font-size: 0.8rem;
+.subscription-notice {
+  font-size: 0.9rem;
+  margin-bottom: var(--space-3);
+}
+
+.subscription-detail {
+  margin-top: var(--space-6);
+}
+
+.subscription-detail-heading {
+  margin-bottom: var(--space-3);
+}
+
+.subscription-detail h3 {
+  font-size: 1.1rem;
+}
+
+.subscription-windows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .subscription-window {
+  align-items: start;
   border-top: 1px solid var(--line);
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
+  column-gap: var(--space-4);
+  display: grid;
+  font-variant-numeric: tabular-nums;
+  grid-template-columns: minmax(5rem, 0.6fr) minmax(9rem, 1.5fr) minmax(9rem, 1fr);
+  padding-block: var(--space-3);
+  row-gap: var(--space-2);
 }
 
-.subscription-window-heading strong {
-  color: var(--accent);
-  font-size: 0.85rem;
+.subscription-window:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.subscription-window-period {
+  font-weight: 550;
+}
+
+.subscription-window-remaining {
+  color: var(--muted);
+}
+
+.subscription-window-remaining[data-known='true'] {
+  color: var(--text);
+}
+
+.subscription-window-remaining strong {
+  font-weight: 650;
 }
 
 .subscription-window progress {
   accent-color: var(--accent);
+  appearance: none;
   background: var(--track);
+  border: 0;
+  border-radius: 999px;
   display: block;
   height: 5px;
-  margin: var(--space-2) 0;
+  margin-top: var(--space-2);
+  max-width: 22rem;
+  overflow: hidden;
   width: 100%;
 }
 
 .subscription-window progress::-webkit-progress-bar {
   background: var(--track);
+  border-radius: 999px;
 }
 
 .subscription-window progress::-webkit-progress-value {
   background: var(--accent);
+  border-radius: 999px;
 }
 
 .subscription-window progress::-moz-progress-bar {
   background: var(--accent);
+  border-radius: 999px;
 }
 
-.subscription-detail {
-  margin-top: var(--space-3);
+.subscription-window-reset {
+  text-align: right;
+}
+
+.subscription-window-reset time {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.subscription-window-reset time span:first-child {
+  color: var(--text);
+}
+
+.subscription-window-source {
+  grid-column: 2 / -1;
 }
 
 .subscription-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
   margin-top: var(--space-3);
 }
 
-@media (max-width: 48rem) {
-  .desktop-dashboard-grid {
-    grid-template-columns: minmax(0, 1fr);
+.subscription-history span {
+  color: var(--text);
+  font-weight: 550;
+}
+
+@container (max-width: 35rem) {
+  .subscription-select {
+    display: grid;
+    justify-content: start;
+    padding-inline: var(--space-3);
+  }
+
+  .subscription-select[aria-pressed='true']::after {
+    inset-inline: var(--space-3);
+  }
+
+  .subscription-window {
+    column-gap: var(--space-3);
+    grid-template-columns: minmax(4.25rem, 0.65fr) minmax(0, 1fr);
+  }
+
+  .subscription-window-reset {
+    grid-column: 2;
+    text-align: left;
+  }
+
+  .subscription-window-reset time {
+    column-gap: var(--space-2);
+    display: flex;
+    flex-wrap: wrap;
   }
 }

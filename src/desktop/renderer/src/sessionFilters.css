@@ -1,5 +1,4 @@
 .date-filter-card,
-.filtered-empty-card,
 .session-card {
   grid-column: 1 / -1;
 }
@@ -45,35 +44,11 @@
   outline-offset: var(--space-1);
 }
 
-.date-filter-clear {
-  background: transparent;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-pill);
-  color: var(--color-paper-100);
-  cursor: pointer;
-  font-weight: 800;
-  padding: var(--space-3) var(--space-5);
-}
-
-.date-filter-clear:hover:not(:disabled) {
-  border-color: var(--border-cyan);
-  color: var(--color-cyan-300);
-}
-
-.date-filter-clear:disabled {
-  cursor: wait;
-  opacity: 0.66;
-}
-
 .date-filter-validation {
   border: 1px solid var(--border-error);
   border-radius: var(--radius-md);
   color: var(--color-error-300);
   padding: var(--space-3) var(--space-4);
-}
-
-.filtered-empty-card {
-  border-color: var(--border-amber);
 }
 
 .session-table-wrap {

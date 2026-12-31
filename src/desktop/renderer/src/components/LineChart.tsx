@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import type { LineChartPoint } from '../types.js';
 import {
@@ -13,6 +13,7 @@ import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
 
 type LineChartProps = {
+  readonly controls?: ReactNode;
   readonly emptyLabel: string;
   readonly heading: string;
   readonly points: readonly LineChartPoint[];
@@ -25,6 +26,7 @@ const dayIndex = (key: string): number =>
   /^\d{4}-\d{2}-\d{2}$/.test(key) ? Date.parse(`${key}T00:00:00.000Z`) / DAY_MS : NaN;
 
 export const LineChart = ({
+  controls,
   emptyLabel,
   heading,
   points,
@@ -76,15 +78,24 @@ export const LineChart = ({
         .join(' ')
     )
     .join(' ');
-  const dateTicks = calendar
-    ? points.filter((_, index) => points.length <= 7 || index === 0 || index === points.length - 1)
-    : [];
-  const tickFormat = valueLabel.startsWith('USD') ? formatUsd : formatCount;
+  const dateTicks =
+    calendar && points.length > 0
+      ? Array.from({ length: Math.min(total, 5) }, (_, index) => {
+          const tickCount = Math.min(total, 5);
+          const position =
+            tickCount === 1 ? 0 : Math.round((index * (total - 1)) / (tickCount - 1));
+          const date = new Date((start + position) * DAY_MS).toISOString().slice(0, 10);
+          return { date, position };
+        })
+      : [];
+  const tickFormat = valueLabel.startsWith('USD')
+    ? formatUsd
+    : (value: number) => formatCount(Math.round(value));
   const unknownPoints = points.filter((point) => point.unknown).length;
   const chartDescription =
     knownPoints.length > 0
-      ? `${title} includes ${knownPoints.length} known data points${
-          unknownPoints > 0 ? ` and ${unknownPoints} unknown-cost points` : ''
+      ? `${title} · 확인된 값 ${knownPoints.length}개${
+          unknownPoints > 0 ? ` · 가격 미확인 데이터 ${unknownPoints}개 포함` : ''
         }.`
       : emptyLabel;
 
@@ -92,12 +103,14 @@ export const LineChart = ({
     <section aria-label={`${title} region`} className="workspace-section">
       <div className="workspace-chart-heading">
         <h3>{heading}</h3>
-        <span className="workspace-muted">{valueLabel}</span>
+        {controls}
       </div>
+      <p className="workspace-muted workspace-chart-units">{valueLabel}</p>
       <div className="workspace-chart">
         {knownPoints.length > 0 ? (
           <div className="workspace-y-ticks" aria-hidden="true">
             {maxValue > 0 ? <span>{tickFormat(maxValue)}</span> : null}
+            {maxValue > 0 ? <span>{tickFormat(maxValue / 2)}</span> : null}
             <span>{tickFormat(0)}</span>
           </div>
         ) : null}
@@ -162,15 +175,15 @@ export const LineChart = ({
         </svg>
         {dateTicks.length > 0 ? (
           <div className="workspace-x-ticks" aria-hidden="true">
-            {dateTicks.map((point) => (
+            {dateTicks.map(({ date, position }) => (
               <time
-                dateTime={point.key}
-                key={point.key}
+                dateTime={date}
+                key={date}
                 style={{
-                  left: `${(toPointX(dayIndex(point.key) - start, total) / CHART_WIDTH) * 100}%`
+                  left: `${(toPointX(position, total) / CHART_WIDTH) * 100}%`
                 }}
               >
-                {point.key.slice(5)}
+                {date.slice(5)}
               </time>
             ))}
           </div>
@@ -185,7 +198,9 @@ export const LineChart = ({
               {formatSafeLabel(point.key)}: {point.detail}
             </span>
           ))}
-          {unknownPoints > 0 ? <span className="unknown">unknown cost present</span> : null}
+          {unknownPoints > 0 ? (
+            <span className="unknown">미확인 비용이 포함된 날이 있습니다</span>
+          ) : null}
         </div>
       </details>
     </section>

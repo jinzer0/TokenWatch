@@ -1,5 +1,3 @@
-import type { Dashboard, DashboardDatabaseStatus } from '../types.js';
-
 export const formatCount = (value: number | undefined): string =>
   (value ?? 0).toLocaleString('en-US');
 
@@ -13,14 +11,6 @@ export const formatUsd = (value: number | null | undefined): string =>
         style: 'currency'
       });
 
-const formatDate = (value: string): string =>
-  new Intl.DateTimeFormat('en-US', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-    year: 'numeric'
-  }).format(new Date(value));
-
 export const formatDateTime = (value: string): string =>
   new Intl.DateTimeFormat('en-US', {
     day: 'numeric',
@@ -32,11 +22,6 @@ export const formatDateTime = (value: string): string =>
     timeZoneName: 'short',
     year: 'numeric'
   }).format(new Date(value));
-
-export const formatDateRange = (range: Dashboard['dateRange']): string => {
-  if (!range.start || !range.end) return 'unknown';
-  return `${formatDate(range.start)} - ${formatDate(range.end)}`;
-};
 
 export const formatDurationMs = (value: number): string => {
   if (value <= 0) return '0s';
@@ -52,20 +37,4 @@ export const formatDurationMs = (value: number): string => {
     .slice(0, 2)
     .map(([unit, amount]) => `${amount}${unit}`)
     .join(' ');
-};
-
-export const formatUnknownPricing = (count: number): string => {
-  if (count === 0) return 'Fully priced';
-  return `${formatCount(count)} unknown pricing ${count === 1 ? 'event' : 'events'}`;
-};
-
-export const formatDatabaseStatus = (status: DashboardDatabaseStatus): string => {
-  switch (status) {
-    case 'ready':
-      return 'Ready';
-    case 'database-unavailable':
-      return 'Database unavailable';
-    case 'setup-needed':
-      return 'Setup needed';
-  }
 };

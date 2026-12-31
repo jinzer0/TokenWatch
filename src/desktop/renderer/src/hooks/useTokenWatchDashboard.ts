@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type {
   DesktopDashboardFilterInput,
@@ -9,7 +9,6 @@ import type { DashboardLoadState } from '../types.js';
 
 const INITIAL_STATE: DashboardLoadState = {
   error: null,
-  filters: {},
   lastRefreshedAt: null,
   loading: true,
   refreshing: false,
@@ -18,105 +17,108 @@ const INITIAL_STATE: DashboardLoadState = {
   version: null
 };
 
-const getSnapshotGeneratedAt = (snapshot: DesktopDashboardSnapshot): string | null =>
-  snapshot.dashboard?.generatedAt ?? null;
+type Request =
+  | { readonly kind: 'load' }
+  | { readonly kind: 'filter' | 'refresh'; readonly filters: DesktopDashboardFilterInput };
+
+const getSnapshot = (request: Request): Promise<DesktopDashboardSnapshot> => {
+  switch (request.kind) {
+    case 'load':
+      return window.tokenwatch.dashboard.getSnapshot();
+    case 'filter':
+      return window.tokenwatch.dashboard.getSnapshot(request.filters);
+    case 'refresh':
+      return window.tokenwatch.dashboard.refresh(request.filters);
+  }
+};
 
 export const useTokenWatchDashboard = (): DashboardLoadState & {
-  applyFilters: (filters: DesktopDashboardFilterInput) => Promise<void>;
-  refresh: () => Promise<void>;
+  applyFilters: (filters: DesktopDashboardFilterInput) => Promise<boolean>;
+  refresh: () => Promise<boolean>;
+  retry: () => void;
 } => {
   const [state, setState] = useState<DashboardLoadState>(INITIAL_STATE);
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const failed = useRef<Request | null>(null);
 
-  useEffect(() => {
-    let active = true;
+  const run = useCallback(async (request: Request): Promise<boolean> => {
+    if (busy.current) return false;
+    const attempt = ++generation.current;
+    busy.current = true;
+    setState((current) => ({
+      ...current,
+      error: null,
+      refreshing: !current.loading
+    }));
 
-    const load = async (): Promise<void> => {
-      try {
-        const [snapshot, status, version] = await Promise.all([
-          window.tokenwatch.dashboard.getSnapshot(),
-          window.tokenwatch.app.getStatus(),
-          window.tokenwatch.app.getVersion()
-        ]);
+    const error = formatRendererError(
+      request.kind === 'refresh' ? 'refresh_failed' : 'dashboard_unavailable'
+    );
 
-        if (!active) return;
-        setState({
+    try {
+      const [snapshot, status] = await Promise.all([
+        getSnapshot(request),
+        window.tokenwatch.app.getStatus()
+      ]);
+      if (generation.current !== attempt) return false;
+      failed.current = snapshot.status === 'ready' ? null : request;
+      setState((current) => {
+        if (snapshot.status !== 'ready' && current.snapshot?.dashboard) {
+          return { ...current, error, loading: false, refreshing: false, status };
+        }
+        return {
+          ...current,
           error: null,
-          filters: {},
-          lastRefreshedAt: getSnapshotGeneratedAt(snapshot),
+          lastRefreshedAt: snapshot.dashboard?.generatedAt ?? null,
           loading: false,
           refreshing: false,
           snapshot,
-          status,
-          version
-        });
-      } catch {
-        if (!active) return;
-        setState((current) => ({
-          ...current,
-          error: formatRendererError('dashboard_unavailable'),
-          loading: false,
-          refreshing: false
-        }));
-      }
-    };
+          status
+        };
+      });
+      return snapshot.status === 'ready';
+    } catch {
+      if (generation.current !== attempt) return false;
+      failed.current = request;
+      setState((current) => ({ ...current, error, loading: false, refreshing: false }));
+      return false;
+    } finally {
+      if (generation.current === attempt) busy.current = false;
+    }
+  }, []);
 
-    void load();
-
+  useEffect(() => {
+    let active = true;
+    void run({ kind: 'load' });
+    void window.tokenwatch.app
+      .getVersion()
+      .then((version) => {
+        if (active) setState((current) => ({ ...current, version }));
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
+      generation.current += 1;
+      busy.current = false;
     };
-  }, []);
+  }, [run]);
 
-  const applyFilters = useCallback(async (filters: DesktopDashboardFilterInput): Promise<void> => {
-    setState((current) => ({ ...current, error: null, refreshing: true }));
-
-    try {
-      const [snapshot, status] = await Promise.all([
-        window.tokenwatch.dashboard.getSnapshot(filters),
-        window.tokenwatch.app.getStatus()
-      ]);
-      setState((current) => ({
-        ...current,
-        error: null,
-        filters,
-        lastRefreshedAt: getSnapshotGeneratedAt(snapshot),
-        refreshing: false,
-        snapshot,
-        status
-      }));
-    } catch {
-      setState((current) => ({
-        ...current,
-        error: formatRendererError('dashboard_unavailable'),
-        refreshing: false
-      }));
+  return {
+    ...state,
+    applyFilters: (filters) => run({ kind: 'filter', filters }),
+    refresh: () => {
+      const filters = state.snapshot?.dashboard?.filters;
+      return run({
+        kind: 'refresh',
+        filters: {
+          ...(filters?.from ? { from: filters.from } : {}),
+          ...(filters?.to ? { to: filters.to } : {})
+        }
+      });
+    },
+    retry: () => {
+      if (failed.current) void run(failed.current);
     }
-  }, []);
-
-  const refresh = useCallback(async (): Promise<void> => {
-    setState((current) => ({ ...current, error: null, refreshing: true }));
-
-    try {
-      const [snapshot, status] = await Promise.all([
-        window.tokenwatch.dashboard.refresh(state.filters),
-        window.tokenwatch.app.getStatus()
-      ]);
-      setState((current) => ({
-        ...current,
-        error: null,
-        lastRefreshedAt: getSnapshotGeneratedAt(snapshot),
-        refreshing: false,
-        snapshot,
-        status
-      }));
-    } catch {
-      setState((current) => ({
-        ...current,
-        error: formatRendererError('refresh_failed'),
-        refreshing: false
-      }));
-    }
-  }, [state.filters]);
-
-  return { ...state, applyFilters, refresh };
+  };
 };

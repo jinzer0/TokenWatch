@@ -1,15 +1,15 @@
 import type { FormEvent, ReactElement } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { Dashboard, DashboardFilterInput } from '../types.js';
 
-const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 const presets = [
-  { label: '전체', days: null },
   { label: '오늘', days: 1 },
   { label: '7일', days: 7 },
-  { label: '30일', days: 30 }
+  { label: '30일', days: 30 },
+  { label: '전체', days: null }
 ] as const;
 
 const utcWindow = (now: Date, days: number | null): DashboardFilterInput => {
@@ -22,20 +22,15 @@ const utcWindow = (now: Date, days: number | null): DashboardFilterInput => {
   };
 };
 
-const normalizeDate = (value: string): string | undefined => (value.trim() ? value : undefined);
-
-const validateRange = (from: string, to: string): string | null => {
-  if (from && !DATE_ONLY_PATTERN.test(from)) {
-    return 'From date must use YYYY-MM-DD.';
-  }
-  if (to && !DATE_ONLY_PATTERN.test(to)) {
-    return 'To date must use YYYY-MM-DD.';
-  }
-  if (from && to && from > to) {
-    return 'From date must be on or before to date.';
-  }
-  return null;
+const rangeLabel = ({ from, to }: Dashboard['filters']): string => {
+  if (from && to) return from === to ? from : `${from} ~ ${to}`;
+  if (from) return `${from}부터`;
+  if (to) return `${to}까지`;
+  return '전체 기간';
 };
+
+const validDate = (date: string): boolean =>
+  date === '' || (DATE_ONLY.test(date) && Number.isFinite(Date.parse(date)));
 
 export const DateFilterPanel = ({
   disabled,
@@ -44,75 +39,104 @@ export const DateFilterPanel = ({
 }: {
   readonly disabled: boolean;
   readonly filters: Dashboard['filters'];
-  readonly onApply: (filters: DashboardFilterInput) => void;
+  readonly onApply: (filters: DashboardFilterInput) => Promise<boolean>;
 }): ReactElement => {
   const [from, setFrom] = useState(filters.from ?? '');
   const [to, setTo] = useState(filters.to ?? '');
+  const [open, setOpen] = useState(false);
   const [validation, setValidation] = useState<string | null>(null);
+  const customButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setFrom(filters.from ?? '');
     setTo(filters.to ?? '');
   }, [filters.from, filters.to]);
 
-  const submit = (event: FormEvent<HTMLFormElement>): void => {
+  const closeCustom = (): void => {
+    setOpen(false);
+    setValidation(null);
+    customButton.current?.focus();
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    const message = validateRange(from, to);
-    setValidation(message);
-    if (message) return;
-    onApply({ from: normalizeDate(from), to: normalizeDate(to) });
+    if (!validDate(from) || !validDate(to)) {
+      setValidation('날짜를 연도 네 자리, 월 두 자리, 일 두 자리로 입력하세요.');
+      return;
+    }
+    if (from && to && from > to) {
+      setValidation('시작일이 종료일보다 늦습니다.');
+      return;
+    }
+    setValidation(null);
+    if (await onApply({ from: from || undefined, to: to || undefined })) closeCustom();
   };
 
   const today = new Date();
 
   return (
-    <section className="workspace-filter" aria-label="UTC date filters">
+    <section className="workspace-filter" aria-label="UTC 날짜 필터">
       <div className="workspace-filter-bar">
-        <span className="workspace-period-label">
-          UTC ·{' '}
-          {filters.from || filters.to
-            ? `${filters.from ?? 'start'} to ${filters.to ?? 'end'}`
-            : '전체 기간'}
-        </span>
-        <div className="workspace-presets" aria-label="기간 빠른 선택" role="group">
-          {presets.map(({ days, label }) => {
-            const range = utcWindow(today, days);
-            return (
-              <button
-                aria-pressed={
-                  (range.from ?? null) === filters.from && (range.to ?? null) === filters.to
-                }
-                disabled={disabled}
-                key={label}
-                onClick={() => {
-                  setValidation(null);
-                  onApply(utcWindow(new Date(), days));
-                }}
-                type="button"
-              >
-                {label}
-              </button>
-            );
-          })}
+        <p className="workspace-period-label" role="status">
+          <span>{rangeLabel(filters)}</span>
+          <abbr title="협정 세계시">UTC</abbr>
+        </p>
+        <div className="workspace-range-actions">
+          <div className="workspace-presets" role="group" aria-label="기간 빠른 선택">
+            {presets.map(({ days, label }) => {
+              const range = utcWindow(today, days);
+              return (
+                <button
+                  aria-pressed={
+                    (range.from ?? null) === filters.from && (range.to ?? null) === filters.to
+                  }
+                  disabled={disabled}
+                  key={label}
+                  onClick={() => {
+                    setOpen(false);
+                    setValidation(null);
+                    void onApply(utcWindow(new Date(), days));
+                  }}
+                  type="button"
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            aria-controls="workspace-custom-period"
+            aria-disabled={disabled}
+            aria-expanded={open}
+            className="workspace-action"
+            onClick={() => {
+              if (disabled) return;
+              setFrom(filters.from ?? '');
+              setTo(filters.to ?? '');
+              setValidation(null);
+              setOpen(!open);
+            }}
+            ref={customButton}
+            type="button"
+          >
+            기간 직접 선택
+          </button>
         </div>
       </div>
-      <details className="workspace-custom-period">
-        <summary>기간 직접 선택</summary>
-        <form className="date-filter-form" onSubmit={submit}>
+      <div className="workspace-custom-period" hidden={!open} id="workspace-custom-period">
+        <form className="date-filter-form" onSubmit={(event) => void submit(event)}>
           <div className="date-filter-fields">
             <label>
-              <span>From date UTC</span>
+              <span>시작일 (UTC)</span>
               <input
-                aria-label="From date UTC"
                 type="date"
                 value={from}
                 onChange={(event) => setFrom(event.currentTarget.value)}
               />
             </label>
             <label>
-              <span>To date UTC</span>
+              <span>종료일 (UTC)</span>
               <input
-                aria-label="To date UTC"
                 type="date"
                 value={to}
                 onChange={(event) => setTo(event.currentTarget.value)}
@@ -120,30 +144,20 @@ export const DateFilterPanel = ({
             </label>
           </div>
           {validation ? (
-            <p className="date-filter-validation" aria-label="UTC filter validation">
+            <p className="date-filter-validation" role="alert">
               {validation}
             </p>
           ) : null}
           <div className="date-filter-actions">
-            <button className="refresh-button" disabled={disabled} type="submit">
-              Apply UTC date filter
+            <button className="workspace-action" disabled={disabled} type="submit">
+              기간 적용
             </button>
-            <button
-              className="date-filter-clear"
-              disabled={disabled}
-              type="button"
-              onClick={() => {
-                setFrom('');
-                setTo('');
-                setValidation(null);
-                onApply({});
-              }}
-            >
-              Clear filter
+            <button className="workspace-link" onClick={closeCustom} type="button">
+              닫기
             </button>
           </div>
         </form>
-      </details>
+      </div>
     </section>
   );
 };
