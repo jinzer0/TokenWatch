@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/desktop/renderer/src/App.js';
@@ -21,7 +21,7 @@ describe('desktop diagnostics hub renderer', () => {
 
     render(<App />);
 
-    const setup = await screen.findByLabelText('Setup needed dashboard state');
+    const setup = await screen.findByRole('region', { name: '로컬 사용량을 연결하세요' });
     expect(textOf(setup)).toContain('tokenwatch scan --source <source> --path <path>');
     expect(textOf(setup)).toContain('tokenwatch doctor --sources');
     assertDomTextPrivacy(textOf(setup));
@@ -39,9 +39,8 @@ describe('desktop diagnostics hub renderer', () => {
 
     render(<App />);
 
-    const setup = await screen.findByLabelText('Setup needed dashboard state');
-    expect(textOf(setup)).toContain('Database unavailable');
-    expect(textOf(setup)).toContain('tokenwatch doctor --sources');
+    const setup = await screen.findByRole('region', { name: '데이터베이스를 읽을 수 없습니다' });
+    expect(within(setup).getByText('tokenwatch doctor', { exact: true })).toBeTruthy();
     assertDomTextPrivacy(textOf(setup));
   });
 
@@ -133,6 +132,7 @@ describe('desktop diagnostics hub renderer', () => {
     });
 
     render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
     const hub = await screen.findByLabelText('Desktop diagnostics hub');
     expect(textOf(hub)).toContain('Database readiness');
@@ -157,18 +157,30 @@ describe('desktop diagnostics hub renderer', () => {
     assertDomTextPrivacy(textOf(hub));
   });
 
-  it('renders active UTC filter context without changing desktop UTC semantics', async () => {
+  it('applies a custom UTC range and shows its context on collection diagnostics', async () => {
+    const filters = { from: '2026-06-01', to: '2026-06-07' };
+    const getSnapshot = vi
+      .fn()
+      .mockResolvedValueOnce(populatedSnapshot({ diagnosticsHub: diagnosticsHubFixture() }))
+      .mockResolvedValueOnce(
+        populatedSnapshot({ filters, diagnosticsHub: diagnosticsHubFixture() })
+      );
     installTokenwatchApi({
-      getSnapshot: vi.fn(async () =>
-        populatedSnapshot({
-          filters: { from: '2026-06-01', to: '2026-06-07' },
-          diagnosticsHub: diagnosticsHubFixture()
-        })
-      ),
+      getSnapshot,
       getStatus: vi.fn(async () => appStatus('ready'))
     });
 
     render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
+
+    const range = within(await screen.findByLabelText('UTC 날짜 필터'));
+    fireEvent.click(range.getByRole('button', { name: '기간 직접 선택' }));
+    fireEvent.change(range.getByLabelText('시작일 (UTC)'), { target: { value: filters.from } });
+    fireEvent.change(range.getByLabelText('종료일 (UTC)'), { target: { value: filters.to } });
+    fireEvent.click(range.getByRole('button', { name: '기간 적용' }));
+
+    expect(getSnapshot).toHaveBeenLastCalledWith(filters);
+    expect(await range.findByText('2026-06-01 ~ 2026-06-07')).toBeTruthy();
 
     const hub = await screen.findByLabelText('Desktop diagnostics hub');
     expect(textOf(hub)).toContain('UTC filter active');
@@ -205,6 +217,7 @@ describe('desktop diagnostics hub renderer', () => {
     });
 
     const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
     const hub = await screen.findByLabelText('Desktop diagnostics hub');
     expect(textOf(hub)).toContain('withheld label');

@@ -14,46 +14,19 @@ export const DEFAULT_BREAKDOWN_SORTS: Record<BreakdownSectionId, BreakdownSortSt
   sourceName: { column: 'totalTokens', direction: 'desc' }
 };
 
-const stringBreakdownColumns = new Set<BreakdownSortKey>(['label', 'topAgent', 'topModel']);
-
-export const breakdownColumns: readonly {
-  readonly key: BreakdownSortKey;
-  readonly label: string;
-}[] = [
-  { key: 'label', label: 'Group' },
-  { key: 'events', label: 'Events' },
-  { key: 'inputTokens', label: 'Input' },
-  { key: 'outputTokens', label: 'Output' },
-  { key: 'cachedTokens', label: 'Cached' },
-  { key: 'reasoningTokens', label: 'Reasoning' },
-  { key: 'totalTokens', label: 'Total' },
-  { key: 'estimatedCostUsd', label: 'Cost' },
-  { key: 'topModel', label: 'Top model' },
-  { key: 'topAgent', label: 'Top agent' }
-];
-
 export const getBreakdownSortDirection = (
   currentSort: BreakdownSortState,
   column: BreakdownSortKey
 ): BreakdownSortDirection => {
   if (currentSort.column === column) return currentSort.direction === 'asc' ? 'desc' : 'asc';
-  return stringBreakdownColumns.has(column) ? 'asc' : 'desc';
+  return column === 'label' ? 'asc' : 'desc';
 };
 
 const getBreakdownSortValue = (
   row: BreakdownRow,
   column: BreakdownSortKey
 ): number | string | null => {
-  switch (column) {
-    case 'label':
-      return formatSafeLabel(row.key);
-    case 'topAgent':
-      return formatSafeLabel(row.topAgent);
-    case 'topModel':
-      return formatSafeLabel(row.topModel);
-    default:
-      return row[column];
-  }
+  return column === 'label' ? formatSafeLabel(row.key) : row[column];
 };
 
 const compareBreakdownValues = (

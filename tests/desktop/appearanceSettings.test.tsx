@@ -216,8 +216,9 @@ describe('desktop appearance settings', () => {
     choose('Paper');
     await screen.findByText('저장됨');
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.getByLabelText('Loading dashboard snapshot')).toBeTruthy();
+    expect(screen.getByText('로컬 사용량을 불러오는 중입니다.')).toBeTruthy();
     await act(async () => snapshot.resolve(setupSnapshot()));
+    expect(screen.getByRole('heading', { name: '로컬 사용량을 연결하세요' })).toBeTruthy();
     openSettings();
     expect(screen.getByRole('radio', { name: 'Paper' })).toHaveProperty('checked', true);
     expect(getSnapshot).toHaveBeenCalledTimes(1);
@@ -230,9 +231,9 @@ describe('desktop appearance settings', () => {
       }
     });
     render(<App />);
-    await waitFor(() =>
-      expect(screen.getByLabelText('Dashboard status').textContent).toContain('Protected error')
-    );
+    expect(
+      await screen.findByRole('heading', { name: '로컬 데이터를 불러오지 못했습니다' })
+    ).toBeTruthy();
     openSettings();
     expect(screen.getByRole('dialog', { name: '화면 설정' })).toBeTruthy();
   });

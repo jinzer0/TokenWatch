@@ -1,14 +1,17 @@
 import type { ReactElement } from 'react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { AppearanceSettings } from './components/AppearanceSettings.js';
-import { DashboardContent } from './components/DashboardContent.js';
+import { BreakdownExplorer } from './components/BreakdownExplorer.js';
+import { DashboardContent, HealthContent, OverviewContext } from './components/DashboardContent.js';
 import { DateFilterPanel } from './components/DateFilterPanel.js';
+import { ShareReportPanel } from './components/ShareReportPanel.js';
 import { Shell } from './components/Shell.js';
+import { EmptyRange, ErrorState, LoadingState, SetupState } from './components/StateCards.js';
 import { SubscriptionDashboard } from './components/SubscriptionDashboard.js';
-import { ErrorState, LoadingState, SetupState } from './components/StateCards.js';
+import { UsageRecords } from './components/UsageRecords.js';
 import { useTokenWatchDashboard } from './hooks/useTokenWatchDashboard.js';
-import type { WorkspaceView } from './types.js';
+import type { HealthView, WorkspaceView } from './types.js';
 
 import './App.css';
 import './sessionFilters.css';
@@ -17,6 +20,12 @@ import './workspace.css';
 
 export const App = (): ReactElement => {
   const [activeView, setActiveView] = useState<WorkspaceView>('overview');
+  const [visitedQuotas, setVisitedQuotas] = useState(false);
+  const [explorer, setExplorer] = useState<{
+    readonly key: number;
+    readonly tool: string | null;
+  } | null>(null);
+  const [healthView, setHealthView] = useState<HealthView>('collection');
   const {
     applyFilters,
     error,
@@ -24,26 +33,34 @@ export const App = (): ReactElement => {
     loading,
     refresh,
     refreshing,
+    retry,
     snapshot,
     status,
     version
   } = useTokenWatchDashboard();
+
   const databaseStatus = status?.database.status ?? snapshot?.status ?? 'setup-needed';
   const dashboard = snapshot?.dashboard ?? null;
   const hasActiveFilter = Boolean(dashboard?.filters.from || dashboard?.filters.to);
-  const hasDashboardData = Boolean(
-    dashboard &&
-    (dashboard.totals.events > 0 || dashboard.recentScanRuns.length > 0 || hasActiveFilter)
-  );
-  const shellState = useMemo(() => {
-    if (loading) return 'Loading';
-    if (error) return 'Protected error';
-    if (hasDashboardData) return 'Ready';
-    if (databaseStatus === 'database-unavailable') {
-      return 'Database unavailable';
-    }
-    return 'Setup needed';
-  }, [databaseStatus, error, hasDashboardData, loading]);
+  const setupNeeded =
+    !dashboard ||
+    (dashboard.totals.events === 0 && dashboard.recentScanRuns.length === 0 && !hasActiveFilter);
+
+  const navigate = (view: WorkspaceView): void => {
+    if (view === 'quotas') setVisitedQuotas(true);
+    if (view === 'breakdowns') setExplorer((previous) => previous ?? { key: 0, tool: null });
+    setActiveView(view);
+  };
+  const inspectTool = (tool: string): void => {
+    setExplorer((previous) => ({ key: (previous?.key ?? 0) + 1, tool }));
+    setActiveView('breakdowns');
+  };
+  const showPricing = (): void => {
+    setHealthView('pricing');
+    navigate('health');
+  };
+  const showQuota = (): void => navigate('quotas');
+  const refreshLocal = (): void => void refresh();
 
   return (
     <Shell
@@ -51,31 +68,101 @@ export const App = (): ReactElement => {
       databaseStatus={databaseStatus}
       lastRefreshedAt={lastRefreshedAt}
       loading={loading}
-      onRefresh={() => void refresh()}
-      onViewChange={setActiveView}
+      onRefresh={refreshLocal}
+      onViewChange={navigate}
       refreshing={refreshing}
-      shellState={shellState}
-      version={version}
       settings={<AppearanceSettings />}
+      version={version}
     >
-      {loading ? <LoadingState /> : null}
-      {!loading && error ? <ErrorState error={error} /> : null}
-      {!loading && !error && !hasDashboardData ? (
-        <SetupState databaseStatus={databaseStatus} />
-      ) : null}
-      {dashboard && hasDashboardData ? (
+      {activeView !== 'quotas' ? (
         <>
-          <DateFilterPanel
-            disabled={refreshing}
-            filters={dashboard.filters}
-            onApply={(filters) => void applyFilters(filters)}
-          />
-          <DashboardContent dashboard={dashboard} refreshing={refreshing} view={activeView} />
+          {loading ? <LoadingState /> : null}
+          {error ? (
+            <ErrorState error={error} hasSnapshot={dashboard !== null} onRetry={retry} />
+          ) : null}
+          {!loading && !error && setupNeeded && (activeView !== 'health' || !dashboard) ? (
+            <SetupState
+              databaseStatus={databaseStatus}
+              onRefresh={refreshLocal}
+              refreshing={refreshing}
+            />
+          ) : null}
+          {dashboard && (!setupNeeded || activeView === 'health') ? (
+            <>
+              <DateFilterPanel
+                disabled={refreshing}
+                filters={dashboard.filters}
+                onApply={applyFilters}
+              />
+              {activeView === 'health' ? (
+                <HealthContent
+                  dashboard={dashboard}
+                  onViewChange={setHealthView}
+                  view={healthView}
+                />
+              ) : null}
+              {activeView === 'exports' ? (
+                <ShareReportPanel disabled={refreshing} filters={dashboard.filters} />
+              ) : null}
+              {activeView === 'daily' && dashboard.totals.events > 0 ? (
+                <>
+                  <div className="workspace-daily-actions">
+                    <button
+                      className="workspace-action"
+                      onClick={() => navigate('exports')}
+                      type="button"
+                    >
+                      보고서 저장 옵션
+                    </button>
+                  </div>
+                  <UsageRecords dashboard={dashboard} />
+                </>
+              ) : null}
+              {activeView === 'overview' && dashboard.totals.events > 0 ? (
+                <DashboardContent
+                  dashboard={dashboard}
+                  onDaily={() => navigate('daily')}
+                  onExplore={() => navigate('breakdowns')}
+                  onPricing={showPricing}
+                  onQuota={showQuota}
+                  onTool={inspectTool}
+                />
+              ) : null}
+              {dashboard.totals.events === 0 &&
+              ['overview', 'daily', 'breakdowns'].includes(activeView) ? (
+                <>
+                  {hasActiveFilter ? (
+                    <EmptyRange onReset={() => void applyFilters({})} refreshing={refreshing} />
+                  ) : (
+                    <SetupState
+                      databaseStatus={databaseStatus}
+                      onRefresh={refreshLocal}
+                      refreshing={refreshing}
+                    />
+                  )}
+                  {activeView === 'overview' ? (
+                    <OverviewContext
+                      dashboard={dashboard}
+                      onPricing={showPricing}
+                      onQuota={showQuota}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          ) : null}
         </>
       ) : null}
-      <div className="workspace-subscriptions" hidden={activeView !== 'overview'}>
-        <SubscriptionDashboard />
-      </div>
+      {explorer && dashboard ? (
+        <div hidden={activeView !== 'breakdowns' || dashboard.totals.events === 0}>
+          <BreakdownExplorer dashboard={dashboard} initialTool={explorer.tool} key={explorer.key} />
+        </div>
+      ) : null}
+      {visitedQuotas ? (
+        <div hidden={activeView !== 'quotas'}>
+          <SubscriptionDashboard headingId="workspace-title" />
+        </div>
+      ) : null}
     </Shell>
   );
 };

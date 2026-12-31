@@ -1,160 +1,201 @@
 import type { ReactElement } from 'react';
+import { useState } from 'react';
 
-import type { Dashboard, WorkspaceView } from '../types.js';
+import type { Dashboard, HealthView } from '../types.js';
 import { formatCount, formatUsd } from '../utils/formatters.js';
 import { formatSafeLabel } from '../utils/privacyLabels.js';
-import { BreakdownExplorer } from './BreakdownExplorer.js';
 import { BudgetPricingDiagnosticsPanel } from './BudgetPricingDiagnosticsPanel.js';
 import { DiagnosticsHub } from './DiagnosticsHub.js';
-import { DistributionChart } from './DistributionChart.js';
 import { InsightsTrendPanel } from './InsightsTrendPanel.js';
 import { LineChart } from './LineChart.js';
+import { LocalCalendarSummary } from './LocalCalendarSummary.js';
 import { RecentScanRunsPanel } from './RecentScanRunsPanel.js';
 import { SessionMetricsPanel } from './SessionMetricsPanel.js';
-import { ShareReportPanel } from './ShareReportPanel.js';
-import { SummaryCards } from './SummaryCards.js';
-import { DailyUsage, UsageHeadline, UsageSources } from './WorkspaceUsage.js';
+import { UsageHeadline, UsageSources } from './WorkspaceUsage.js';
 
-const distributions = [
-  {
-    key: 'byModel',
-    label: 'Model mix',
-    title: 'Model distribution chart',
-    dataLabel: 'model distribution'
-  },
-  {
-    key: 'bySourceName',
-    label: 'SourceName mix',
-    title: 'SourceName distribution chart',
-    dataLabel: 'sourceName distribution'
-  },
-  {
-    key: 'bySource',
-    label: 'Local token mix',
-    title: 'Local service token distribution',
-    dataLabel: 'local service usage'
-  }
-] as const satisfies readonly {
-  key: 'byModel' | 'bySourceName' | 'bySource';
-  label: string;
-  title: string;
-  dataLabel: string;
-}[];
-
-const Overview = ({ dashboard }: { readonly dashboard: Dashboard }): ReactElement => (
-  <>
-    <UsageHeadline totals={dashboard.totals} />
-    <LineChart
-      emptyLabel="No usage data available"
-      heading="날짜별 사용량"
-      points={dashboard.usageSeries.map((point) => ({
-        detail: `${formatCount(point.tokens)} tokens across ${formatCount(point.events)} events`,
-        key: point.key,
-        value: point.tokens
-      }))}
-      title="Usage over time chart"
-      valueLabel="토큰 · UTC"
-    />
-    <UsageSources dashboard={dashboard} />
-    <div className="analytics-grid">
-      <SummaryCards dashboard={dashboard} />
-      <InsightsTrendPanel dashboard={dashboard} />
-    </div>
-  </>
-);
-
-const Breakdowns = ({ dashboard }: { readonly dashboard: Dashboard }): ReactElement => (
-  <>
-    <UsageSources dashboard={dashboard} />
-    <BreakdownExplorer dashboard={dashboard} />
-    <div className="analytics-grid">
-      {distributions.map(({ key, label, title, dataLabel }) => (
-        <DistributionChart
-          emptyLabel={`No ${dataLabel} available`}
-          eyebrow={label}
-          items={dashboard[key].map((item) => ({
-            detail: `${formatCount(item.events)} events`,
-            key: formatSafeLabel(item.key),
-            value: item.totalTokens
-          }))}
-          key={key}
-          title={title}
-        />
-      ))}
-    </div>
-  </>
-);
-
-const Daily = ({
+const Trend = ({
   dashboard,
-  refreshing
+  onDaily
 }: {
   readonly dashboard: Dashboard;
-  readonly refreshing: boolean;
-}): ReactElement => (
-  <>
-    <DailyUsage days={dashboard.usageSeries} />
-    <LineChart
-      emptyLabel="No known cost data available"
-      heading="일별 API 환산 비용"
-      points={dashboard.costSeries.map((point) => ({
+  readonly onDaily: () => void;
+}): ReactElement => {
+  const [metric, setMetric] = useState<'tokens' | 'cost'>('tokens');
+  const cost = metric === 'cost';
+
+  const points = cost
+    ? dashboard.costSeries.map((point) => ({
         detail:
           point.knownEstimatedCostUsd === null
-            ? `unknown cost for ${formatCount(point.unknownCostEvents)} events`
-            : `${formatUsd(point.knownEstimatedCostUsd)} estimated${
-                point.unknownCostEvents > 0 ? ' · 가격 확인분' : ''
-              }`,
+            ? `가격 미확인 · 이벤트 ${formatCount(point.unknownCostEvents)}개`
+            : `${formatUsd(point.knownEstimatedCostUsd)}${point.unknownCostEvents > 0 ? ' · 가격 확인분' : ''}`,
         key: point.key,
-        unknown: point.knownEstimatedCostUsd === null,
+        unknown: point.unknownCostEvents > 0,
         value: point.knownEstimatedCostUsd
-      }))}
-      title="Cost over time chart"
-      valueLabel="USD · UTC"
-    />
-    <div className="analytics-grid">
-      <ShareReportPanel disabled={refreshing} filters={dashboard.filters} />
-      <RecentScanRunsPanel runs={dashboard.recentScanRuns} />
-      <SessionMetricsPanel dashboard={dashboard} />
-    </div>
-  </>
-);
-
-type ContentProps = {
-  readonly dashboard: Dashboard;
-  readonly refreshing: boolean;
-  readonly view: WorkspaceView;
-};
-
-const pageContent = ({ dashboard, refreshing, view }: ContentProps): ReactElement => {
-  switch (view) {
-    case 'overview':
-      return <Overview dashboard={dashboard} />;
-    case 'breakdowns':
-      return <Breakdowns dashboard={dashboard} />;
-    case 'daily':
-      return <Daily dashboard={dashboard} refreshing={refreshing} />;
-  }
-};
-
-export const DashboardContent = (props: ContentProps): ReactElement => {
-  const { dashboard, view } = props;
-  const isFilteredEmpty =
-    dashboard.totals.events === 0 && Boolean(dashboard.filters.from || dashboard.filters.to);
+      }))
+    : dashboard.usageSeries.map((point) => ({
+        detail: `${formatCount(point.tokens)} 토큰 · 이벤트 ${formatCount(point.events)}개`,
+        key: point.key,
+        value: point.tokens
+      }));
 
   return (
-    <section aria-label="로컬 사용량 분석">
-      {isFilteredEmpty ? (
-        <p className="workspace-empty" aria-label="Filtered empty dashboard state">
-          No usage events match the current UTC date filter.
-        </p>
-      ) : null}
-      {pageContent(props)}
-      {view === 'overview' ? (
-        <div className="analytics-grid">
-          <DiagnosticsHub dashboard={dashboard} />
-          <BudgetPricingDiagnosticsPanel dashboard={dashboard} />
-        </div>
-      ) : null}
-    </section>
+    <div className="workspace-trend">
+      <LineChart
+        controls={
+          <div className="workspace-presets" role="group" aria-label="추이 지표">
+            <button aria-pressed={!cost} onClick={() => setMetric('tokens')} type="button">
+              토큰
+            </button>
+            <button aria-pressed={cost} onClick={() => setMetric('cost')} type="button">
+              API 비용
+            </button>
+          </div>
+        }
+        emptyLabel={cost ? '확인된 가격 기록이 없습니다' : '표시할 사용 기록이 없습니다'}
+        heading="일별 추이"
+        points={points}
+        title={cost ? '일별 API 환산 비용 추이' : '일별 토큰 추이'}
+        valueLabel={cost ? 'USD · UTC' : '토큰 · UTC'}
+      />
+      <button className="workspace-link" onClick={onDaily} type="button">
+        일별 기록 보기 <span aria-hidden="true">→</span>
+      </button>
+    </div>
   );
 };
+
+const budgetLabels = {
+  ok: '예산 이내',
+  over: '예산 초과',
+  'unknown-costs-present': '미확인 비용 포함'
+} as const;
+
+export const OverviewContext = ({
+  dashboard,
+  onPricing,
+  onQuota
+}: {
+  readonly dashboard: Dashboard;
+  readonly onPricing: () => void;
+  readonly onQuota: () => void;
+}): ReactElement => {
+  const budget = dashboard.budgetDiagnostics.find(({ scopeKind }) => scopeKind === 'monthly_total');
+  return (
+    <aside className="workspace-overview-context" aria-label="현지 사용량과 예산">
+      <section>
+        <div className="workspace-section-heading">
+          <h3>오늘과 이번 주</h3>
+          <span className="workspace-muted">현지 시간</span>
+        </div>
+        <dl className="workspace-calendar-compact">
+          <div>
+            <dt>오늘</dt>
+            <dd>{formatCount(dashboard.periodSummary.day.tokens)} 토큰</dd>
+          </div>
+          <div>
+            <dt>이번 주</dt>
+            <dd>{formatCount(dashboard.periodSummary.week.tokens)} 토큰</dd>
+          </div>
+        </dl>
+      </section>
+      <section>
+        <div className="workspace-section-heading">
+          <h3>이번 달 API 예산</h3>
+          {budget ? <span className="workspace-muted">{formatSafeLabel(budget.month)}</span> : null}
+        </div>
+        {budget ? (
+          <>
+            <p className="workspace-budget-amount">
+              <strong>{formatUsd(budget.knownSpendUsd)}</strong> / {formatUsd(budget.thresholdUsd)}
+            </p>
+            <p className="workspace-muted">
+              {budgetLabels[budget.status]}
+              {budget.unknownCostEventCount > 0 ? ' · 가격 확인분 기준' : ''}
+            </p>
+          </>
+        ) : (
+          <p className="workspace-muted">
+            {dashboard.budgetDiagnostics.length > 0
+              ? '도구별 예산을 확인할 수 있습니다.'
+              : '설정한 예산이 없습니다.'}
+          </p>
+        )}
+        <button className="workspace-link" onClick={onPricing} type="button">
+          비용·예산 세부 정보 <span aria-hidden="true">→</span>
+        </button>
+      </section>
+      <button className="workspace-link" onClick={onQuota} type="button">
+        구독 한도 보기 <span aria-hidden="true">→</span>
+      </button>
+    </aside>
+  );
+};
+
+export const DashboardContent = ({
+  dashboard,
+  onTool,
+  onExplore,
+  onDaily,
+  onPricing,
+  onQuota
+}: {
+  readonly dashboard: Dashboard;
+  readonly onTool: (key: string) => void;
+  readonly onExplore: () => void;
+  readonly onDaily: () => void;
+  readonly onPricing: () => void;
+  readonly onQuota: () => void;
+}): ReactElement => (
+  <section aria-label="로컬 사용량 분석">
+    <UsageHeadline totals={dashboard.totals} />
+    <div className="workspace-overview-grid">
+      <Trend dashboard={dashboard} onDaily={onDaily} />
+      <OverviewContext dashboard={dashboard} onPricing={onPricing} onQuota={onQuota} />
+    </div>
+    <UsageSources dashboard={dashboard} onExplore={onExplore} onTool={onTool} />
+  </section>
+);
+
+const healthViews = [
+  { id: 'collection', title: '수집 상태' },
+  { id: 'pricing', title: '비용·예산' },
+  { id: 'sessions', title: '세션' },
+  { id: 'insights', title: '추가 분석' }
+] as const satisfies readonly { id: HealthView; title: string }[];
+
+export const HealthContent = ({
+  dashboard,
+  view,
+  onViewChange
+}: {
+  readonly dashboard: Dashboard;
+  readonly view: HealthView;
+  readonly onViewChange: (view: HealthView) => void;
+}): ReactElement => (
+  <div className="workspace-health">
+    <div className="workspace-presets" role="group" aria-label="진단 종류">
+      {healthViews.map(({ id, title }) => (
+        <button aria-pressed={view === id} key={id} onClick={() => onViewChange(id)} type="button">
+          {title}
+        </button>
+      ))}
+    </div>
+    <div className="workspace-health-body">
+      {view === 'collection' ? (
+        <>
+          <DiagnosticsHub dashboard={dashboard} />
+          <RecentScanRunsPanel runs={dashboard.recentScanRuns} />
+        </>
+      ) : null}
+      {view === 'pricing' ? <BudgetPricingDiagnosticsPanel dashboard={dashboard} /> : null}
+      {view === 'sessions' ? <SessionMetricsPanel dashboard={dashboard} /> : null}
+      {view === 'insights' ? (
+        <>
+          <LocalCalendarSummary summary={dashboard.periodSummary} />
+          <InsightsTrendPanel dashboard={dashboard} />
+        </>
+      ) : null}
+    </div>
+  </div>
+);
