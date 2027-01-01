@@ -107,14 +107,14 @@ describe('desktop daily records', () => {
   it('pages through exact UTC usage and returns to the newest records when the date range changes', () => {
     const days = Array.from({ length: 23 }, (_, index) => {
       const key = `2026-06-${String(index + 1).padStart(2, '0')}`;
-      const cost = index === 20 ? null : index === 21 ? 4.25 : 0;
+      const cost = index === 20 ? null : index === 21 ? 4.25 : index === 19 ? 0.000123 : 0;
       return {
         key,
         tokens: 1234567 + index,
         events: 1000 + index,
         inputTokens: 1000000 + index,
         outputTokens: 234567,
-        cachedTokens: 0,
+        cachedTokens: index === 21 ? 987 : 0,
         estimatedCostUsd: index === 21 ? null : cost,
         knownEstimatedCostUsd: cost,
         unknownCostEvents: index === 20 || index === 21 ? 1 : 0,
@@ -125,14 +125,19 @@ describe('desktop daily records', () => {
       <UsageRecords dashboard={dashboardFixture({ usageSeries: days })} />
     );
     const table = () => within(screen.getByRole('table', { name: '일별 토큰과 API 환산 비용' }));
+    const detail = screen.getByRole('complementary', { name: '날짜 상세' });
     const previous = () => screen.getByRole('button', { name: '이전' });
     const next = () => screen.getByRole('button', { name: '다음' });
+    const barWidth = (date: RegExp) =>
+      table().getByRole('row', { name: date }).querySelector<HTMLElement>('.usage-records-bar-fill')
+        ?.style.inlineSize;
     const dates = () =>
       table()
         .getAllByRole('rowheader')
         .map((cell) => cell.textContent);
 
     expect(previous()).toHaveProperty('disabled', true);
+    expect(barWidth(/2026-06-23/)).toBe('100%');
     expect(dates()).toHaveLength(10);
     expect(dates()[0]).toBe('2026-06-23');
     expect(table().getByRole('row', { name: '2026-06-23 1,234,589 1,022 $0.00' })).toBeTruthy();
@@ -140,9 +145,44 @@ describe('desktop daily records', () => {
       '$4.25가격 확인분'
     );
     expect(table().getByRole('row', { name: /2026-06-21/ }).textContent).toContain('가격 미확인');
+    expect(within(detail).getByRole('heading', { name: '2026-06-23' })).toBeTruthy();
+    expect(within(detail).getByText('$0.00')).toBeTruthy();
+
+    const partialDay = table().getByRole('button', { name: '2026-06-22' });
+    partialDay.focus();
+    fireEvent.click(partialDay);
+    expect(document.activeElement).toBe(partialDay);
+    expect(partialDay.getAttribute('aria-controls')).toBe(detail.id);
+    expect(partialDay.getAttribute('aria-pressed')).toBe('true');
+    expect(within(detail).getByRole('heading', { name: '2026-06-22' })).toBeTruthy();
+    expect(detail.textContent).toContain('총 토큰1,234,588');
+    expect(detail.textContent).toContain('입력 토큰1,000,021');
+    expect(detail.textContent).toContain('출력 토큰234,567');
+    expect(detail.textContent).toContain('캐시 토큰987');
+    expect(detail.textContent).toContain('사용 이벤트1,021건');
+    expect(detail.textContent).toContain('API 환산 비용$4.25');
+    expect(detail.textContent).toContain('가격 확인분 · API 가격표 기준 추정치');
+    expect(detail.textContent).toContain('가격 미확인 이벤트 1건 · 토큰 100개');
+
+    fireEvent.click(table().getByRole('button', { name: '2026-06-21' }));
+    expect(within(detail).getByText('가격 미확인')).toBeTruthy();
+    expect(detail.textContent).not.toContain('$0.00');
+
+    const smallCostDay = within(table().getByRole('row', { name: /2026-06-20/ }));
+    fireEvent.click(smallCostDay.getByRole('cell', { name: '<$0.01' }));
+    expect(
+      smallCostDay.getByRole('button', { name: '2026-06-20' }).getAttribute('aria-pressed')
+    ).toBe('true');
+    expect(within(detail).getByRole('heading', { name: '2026-06-20' })).toBeTruthy();
+    expect(within(detail).getByText('$0.000123')).toBeTruthy();
 
     fireEvent.click(next());
     expect(dates()[0]).toBe('2026-06-13');
+    expect(within(detail).getByRole('heading', { name: '2026-06-13' })).toBeTruthy();
+    expect(Number.parseFloat(barWidth(/2026-06-13/) ?? '')).toBeCloseTo(
+      (1234579 / 1234589) * 100,
+      6
+    );
     fireEvent.click(next());
     expect(dates()).toEqual(['2026-06-03', '2026-06-02', '2026-06-01']);
     expect(next()).toHaveProperty('disabled', true);
@@ -156,6 +196,11 @@ describe('desktop daily records', () => {
       />
     );
     expect(dates()[0]).toBe('2026-06-23');
+    expect(
+      within(screen.getByRole('complementary', { name: '날짜 상세' })).getByRole('heading', {
+        name: '2026-06-23'
+      })
+    ).toBeTruthy();
     expect(previous()).toHaveProperty('disabled', true);
     fireEvent.click(next());
     expect(dates()).toEqual(['2026-06-13', '2026-06-12', '2026-06-11', '2026-06-10']);

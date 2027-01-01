@@ -1,0 +1,163 @@
+.overview-context {
+  background: var(--panel, var(--inset));
+  border: 1px solid var(--line);
+  border-radius: var(--workspace-radius);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-start: var(--space-4);
+}
+
+.overview-context > section {
+  min-inline-size: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.overview-context > section + section {
+  border-inline-start: 1px solid var(--line);
+}
+
+.overview-context-heading,
+.overview-budget-numbers {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  justify-content: space-between;
+}
+
+.overview-context-heading {
+  margin-block-end: var(--space-3);
+}
+
+.overview-context-heading h3 {
+  font-size: 14px;
+  font-weight: 650;
+  margin: 0;
+}
+
+.overview-context-heading > span,
+.overview-local-tokens dt,
+.overview-local-tokens dd > span,
+.overview-budget-coverage {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.overview-local-tokens {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  margin: 0;
+}
+
+.overview-local-tokens dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.overview-local-tokens strong,
+.overview-budget-amount strong {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+
+.overview-budget-progress {
+  --budget-fill: var(--cost, var(--accent));
+}
+
+.overview-budget-progress[data-status='over'] {
+  --budget-fill: var(--danger, var(--shortage));
+}
+
+.overview-budget-amount,
+.overview-budget-percent {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.overview-budget-percent {
+  color: var(--budget-fill);
+  font-weight: 650;
+}
+
+.overview-budget-meter {
+  appearance: none;
+  block-size: 6px;
+  display: block;
+  inline-size: 100%;
+  margin-block: var(--space-2);
+}
+
+.overview-budget-meter::-webkit-meter-inner-element {
+  display: block;
+}
+
+.overview-budget-meter::-webkit-meter-bar {
+  background: var(--track);
+  border: 0;
+  border-radius: 3px;
+  block-size: 100%;
+  overflow: hidden;
+}
+
+.overview-budget-meter::-webkit-meter-optimum-value {
+  background: var(--budget-fill);
+}
+
+.overview-budget-coverage {
+  margin: 0;
+}
+
+.overview-budget-progress[data-status='ok'] .overview-budget-status {
+  color: var(--positive, var(--accent));
+}
+
+.overview-budget-progress[data-status='over'] .overview-budget-status,
+.overview-budget-progress[data-status='unknown-costs-present'] .overview-budget-status {
+  color: var(--budget-fill);
+}
+
+.overview-context-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin-block-start: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+
+.overview-context-actions button {
+  background: transparent;
+  border: 0;
+  border-radius: var(--control-radius, 8px);
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+  min-block-size: 28px;
+  padding: 0 var(--space-2);
+}
+
+.overview-context-actions button + button {
+  color: var(--muted);
+}
+
+.overview-context-actions button:hover {
+  background: var(--accent-soft, var(--workspace-selected));
+  color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .overview-context {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .overview-context > section + section {
+    border-block-start: 1px solid var(--line);
+    border-inline-start: 0;
+  }
+}

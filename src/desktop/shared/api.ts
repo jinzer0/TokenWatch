@@ -3,7 +3,11 @@ import type {
   DesktopDashboardFilterInput,
   DesktopDashboardSnapshot
 } from './contracts.js';
-import type { DesktopShareReportRequestInput, DesktopShareReportResult } from './shareContracts.js';
+import type {
+  DesktopSavedReportAction,
+  DesktopShareReportRequestInput,
+  DesktopShareReportResult
+} from './shareContracts.js';
 import type { DesktopAppearanceSettings, DesktopTheme } from './appearanceContracts.js';
 import type { DesktopSubscriptionSnapshot } from './subscriptionContracts.js';
 
@@ -26,5 +30,6 @@ export type TokenWatchDesktopApi = Readonly<{
   }>;
   share: Readonly<{
     exportReport: (request: DesktopShareReportRequestInput) => Promise<DesktopShareReportResult>;
+    accessSavedReport: (receipt: string, action: DesktopSavedReportAction) => Promise<void>;
   }>;
 }>;

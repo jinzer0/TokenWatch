@@ -126,28 +126,32 @@ describe('desktop renderer shell', () => {
     );
 
     await openHealth('세션');
-    const sessions = screen.getByLabelText('Session metrics panel');
-    expect(textOf(sessions)).toContain('Session count');
+    const sessions = screen.getByRole('article', { name: '세션 활동' });
+    expect(textOf(sessions)).toContain('세션 수');
     expect(textOf(sessions)).toContain('2');
-    expect(textOf(sessions)).toContain('Events without session');
+    expect(textOf(sessions)).toContain('세션 미분류 이벤트');
     expect(textOf(sessions)).toContain('1');
-    const sessionTable = screen.getByLabelText('Session interval summaries');
-    expect(textOf(sessionTable)).toContain('hashed-session-alpha');
-    expect(textOf(sessionTable)).toContain('hashed-session-beta');
-    expect(textOf(sessionTable)).toContain('unknown');
+    const sessionList = within(sessions).getByRole('region', { name: '세션 목록' });
+    expect(within(sessionList).getByText('hashed-s…lpha')).toBeTruthy();
+    const sessionDetail = within(sessionList).getByText('hashed-s…beta').closest('summary');
+    expect(sessionDetail).not.toBeNull();
+    if (sessionDetail) fireEvent.click(sessionDetail);
+    expect(await within(sessionList).findByText('가격 미확인')).toBeTruthy();
 
     await openHealth('비용·예산');
-    const diagnostics = screen.getByLabelText('Budget and pricing diagnostics panel');
-    expect(textOf(diagnostics)).toContain('Budget and pricing diagnostics');
-    expect(textOf(diagnostics)).toContain('current month');
+    const diagnostics = screen.getByRole('article', { name: '비용 및 가격 진단' });
+    expect(textOf(diagnostics)).toContain('이번 달');
     expect(textOf(diagnostics)).toContain('$12.34');
     expect(textOf(diagnostics)).toContain('$10.00');
+    expect(textOf(diagnostics)).toContain('예산 한도 도달');
     expect(textOf(diagnostics)).toContain('budget_threshold_exceeded');
-    expect(textOf(diagnostics)).toContain('safe-model-alpha');
-    expect(textOf(diagnostics)).toContain('exact-match');
-    expect(textOf(diagnostics)).toContain('matched-cache');
+    fireEvent.click(
+      within(diagnostics).getByRole('button', { name: 'safe-model-alpha 가격 상세' })
+    );
+    expect(textOf(diagnostics)).toContain('정확히 일치');
+    expect(textOf(diagnostics)).toContain('가격 조회 결과 저장됨');
     expect(textOf(diagnostics)).toContain('litellm:openai:safe-model-alpha');
-    expect(textOf(diagnostics)).toContain('no action');
+    expect(textOf(diagnostics)).toContain('추가 조치 없음');
   });
 
   it('renders populated insights and all-events rolling trend cards from the dashboard DTO', async () => {
@@ -160,24 +164,24 @@ describe('desktop renderer shell', () => {
 
     await openHealth('추가 분석');
     const panel = screen.getByLabelText('Insights and trends panel');
-    expect(textOf(panel)).toContain('Cache efficiency');
+    expect(textOf(panel)).toContain('캐시 적중률');
     expect(textOf(panel)).toContain('28%');
-    expect(textOf(panel)).toContain('Unknown pricing impact');
-    expect(textOf(panel)).toContain('unknown');
-    expect(textOf(panel)).toContain('1 events / 140 tokens');
-    expect(textOf(panel)).toContain('Top cost driver');
+    expect(textOf(panel)).toContain('가격 미확인 사용량');
+    expect(textOf(panel)).toContain('1건');
+    expect(textOf(panel)).toContain('140 토큰');
+    expect(textOf(panel)).toContain('가격 확인분 추정 비용 $12.34');
+    expect(textOf(panel)).toContain('주요 비용 요인');
     expect(textOf(panel)).toContain('safe-model-alpha');
-    expect(textOf(panel)).toContain('known');
-    expect(textOf(panel)).toContain('spend driver');
-    expect(textOf(panel)).toContain('all-events rolling trend');
-    expect(textOf(panel)).toContain('7d tokens');
-    expect(textOf(panel)).toContain('up 37%');
-    expect(textOf(panel)).toContain('7d cost');
-    expect(textOf(panel)).toContain('unknown');
-    expect(textOf(panel)).toContain('30d tokens');
-    expect(textOf(panel)).toContain('down 17%');
-    expect(textOf(panel)).toContain('30d cost');
-    expect(textOf(panel)).toContain('down 10%');
+    expect(textOf(panel)).toContain('비용 비중 높음');
+    expect(textOf(panel)).toContain('전체 기록 기준');
+    expect(textOf(panel)).toContain('7일 토큰');
+    expect(textOf(panel)).toContain('+37.17%');
+    expect(textOf(panel)).toContain('7일 API 추정 비용');
+    expect(textOf(panel)).toContain('가격 미확인');
+    expect(textOf(panel)).toContain('30일 토큰');
+    expect(textOf(panel)).toContain('-16.67%');
+    expect(textOf(panel)).toContain('30일 API 추정 비용');
+    expect(textOf(panel)).toContain('-10%');
     expect(textOf(panel)).not.toContain('$0.00');
     expect(containsPrivacySentinel(textOf(panel))).toBe(false);
   });
@@ -208,6 +212,12 @@ describe('desktop renderer shell', () => {
               cacheHitRatio: {
                 status: 'insufficient-data',
                 value: null
+              },
+              unknownPricingImpact: {
+                unknownCostEvents: 0,
+                unknownCostTokens: 0,
+                unknownTokenShare: 0,
+                knownEstimatedCostUsd: null
               },
               reasoningToOutputRatio: {
                 status: 'insufficient-data',
@@ -251,13 +261,15 @@ describe('desktop renderer shell', () => {
 
     await openHealth('추가 분석');
     const panel = screen.getByLabelText('Insights and trends panel');
-    expect(textOf(panel)).toContain('Cache efficiency');
-    expect(textOf(panel)).toContain('insufficient-data');
-    expect(textOf(panel)).toContain('Unknown pricing impact');
-    expect(textOf(panel)).toContain('unknown');
-    expect(textOf(panel)).toContain('2 events / 600 tokens');
-    expect(textOf(panel)).toContain('No cost-driver candidates');
-    expect(textOf(panel)).toContain('No all-events rolling trend windows available');
+    expect(textOf(panel)).toContain('캐시 적중률');
+    expect(textOf(panel)).toContain('데이터 부족');
+    expect(textOf(panel)).toContain('가격 미확인 사용량');
+    expect(textOf(panel)).toContain('0건');
+    expect(textOf(panel)).toContain('0 토큰');
+    expect(textOf(panel)).not.toContain('2건');
+    expect(textOf(panel)).not.toContain('600 토큰');
+    expect(textOf(panel)).toContain('집계된 비용 요인 없음');
+    expect(textOf(panel)).toContain('비교할 기간 데이터가 없습니다.');
     expect(container.textContent).not.toContain('$0.00');
     expect(containsPrivacySentinel(container.textContent)).toBe(false);
   });
@@ -501,8 +513,8 @@ describe('desktop renderer shell', () => {
     expect(screen.getByRole('region', { name: '선택한 기간에 사용 기록이 없습니다' })).toBeTruthy();
 
     await openHealth('세션');
-    expect(textOf(screen.getByLabelText('Session interval summaries'))).toContain(
-      'No session intervals in this filtered window'
+    expect(textOf(screen.getByRole('region', { name: '세션 목록' }))).toContain(
+      '선택한 기간에 세션 기록이 없습니다.'
     );
   });
 
@@ -525,8 +537,8 @@ describe('desktop renderer shell', () => {
     const { container } = render(<App />);
 
     await openHealth('세션');
-    const sessionTable = screen.getByLabelText('Session interval summaries');
-    expect(textOf(sessionTable)).toContain('withheld label');
+    const sessionTable = screen.getByRole('region', { name: '세션 목록' });
+    expect(textOf(sessionTable)).toContain('표시할 수 없음');
     expect(container.textContent).not.toContain(rawSessionSentinel);
     expect(container.textContent).not.toContain(unsafePath);
     expect(containsPrivacySentinel(container.textContent)).toBe(false);
@@ -801,8 +813,8 @@ describe('desktop renderer shell', () => {
     expect(container.textContent).not.toContain('$0.00');
 
     await openHealth('비용·예산');
-    expect(textOf(screen.getByLabelText('Budget and pricing diagnostics panel'))).toContain(
-      'unknown'
+    expect(textOf(screen.getByRole('article', { name: '비용 및 가격 진단' }))).toContain(
+      '가격 미확인'
     );
     expect(container.textContent).not.toContain('$0.00');
   });
@@ -837,11 +849,12 @@ describe('desktop renderer shell', () => {
     const { container } = render(<App />);
 
     await openHealth('비용·예산');
-    const diagnostics = screen.getByLabelText('Budget and pricing diagnostics panel');
-    expect(textOf(diagnostics)).toContain('No budget thresholds configured');
-    expect(textOf(diagnostics)).toContain('negative-cache');
-    expect(textOf(diagnostics)).toContain('add custom price');
-    expect(textOf(diagnostics)).toContain('unknown');
+    const diagnostics = screen.getByRole('article', { name: '비용 및 가격 진단' });
+    expect(textOf(diagnostics)).toContain('설정된 월 예산이 없습니다');
+    fireEvent.click(within(diagnostics).getByRole('button', { name: 'withheld label 가격 상세' }));
+    expect(textOf(diagnostics)).toContain('일치 가격 없음이 저장됨');
+    expect(textOf(diagnostics)).toContain('모델 단가를 직접 등록하세요.');
+    expect(textOf(diagnostics)).toContain('가격 미확인');
     expect(textOf(diagnostics)).toContain('withheld label');
     expect(textOf(diagnostics)).not.toContain('pricing refresh');
     expect(textOf(diagnostics)).not.toContain('provider credentials');

@@ -1,6 +1,16 @@
-import type { IpcMainInvokeEvent, WebContents } from 'electron';
+import type {
+  BrowserWindow,
+  IpcMainInvokeEvent,
+  SaveDialogOptions,
+  SaveDialogReturnValue,
+  Shell,
+  WebContents,
+  WebFrameMain
+} from 'electron';
+import { randomUUID } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { extname, isAbsolute, join } from 'node:path';
 import type { z } from 'zod';
 
 import type { DesktopDbLifecycle } from './dbLifecycle.js';
@@ -34,12 +44,13 @@ import {
 } from '../shared/contracts.js';
 import { TokenWatchDesktopIpcError, toDesktopIpcError } from '../shared/ipcErrors.js';
 import {
+  desktopSavedReportIpcArgsSchema,
   desktopShareIpcArgsSchema,
   desktopShareIpcChannels,
+  desktopShareReportFileNameSchema,
   desktopShareReportResultSchema,
   type DesktopShareIpcChannel,
-  type DesktopShareReportRequest,
-  type DesktopShareReportResult
+  type DesktopShareReportRequest
 } from '../shared/shareContracts.js';
 import { ShareReportError } from '../../services/shareReport.js';
 
@@ -63,7 +74,19 @@ type IpcMainHandleTarget = {
   removeHandler: (channel: DesktopMainIpcChannel) => void;
 };
 
-type ChooseShareOutputPath = (request: DesktopShareReportRequest) => Promise<string | null>;
+type ShowShareSaveDialog = (
+  owner: BrowserWindow,
+  options: SaveDialogOptions
+) => Promise<SaveDialogReturnValue>;
+
+type ShareFileIdentity = { dev: bigint; ino: bigint };
+type SavedReport = {
+  receipt: string;
+  owner: BrowserWindow;
+  frame: WebFrameMain;
+  path: string;
+  file: ShareFileIdentity;
+};
 
 type RegisterDesktopIpcHandlersOptions = {
   dbLifecycle: DesktopDbLifecycle;
@@ -72,7 +95,9 @@ type RegisterDesktopIpcHandlersOptions = {
   ipcMainTarget?: IpcMainHandleTarget;
   getVersion?: () => string;
   getAllowedWebContents?: () => WebContents | unknown | null;
-  chooseShareOutputPath?: ChooseShareOutputPath;
+  getShareOwner?: (sender: WebContents) => BrowserWindow | null;
+  showShareSaveDialog?: ShowShareSaveDialog;
+  getShareShell?: () => Pick<Shell, 'openPath' | 'showItemInFolder'>;
   rendererUrl?: string;
 };
 
@@ -80,11 +105,6 @@ type HandlerDefinition<T> = {
   channel: DesktopIpcChannel;
   responseSchema: z.ZodType<T>;
   read: (filters?: DesktopDashboardFilters) => T;
-};
-
-type ShareHandlerDefinition = {
-  channel: DesktopShareIpcChannel;
-  responseSchema: z.ZodType<DesktopShareReportResult>;
 };
 
 const createStatus = (snapshot: DesktopDashboardSnapshot): DesktopAppStatus => ({
@@ -100,9 +120,28 @@ export const registerDesktopIpcHandlers = ({
   ipcMainTarget = getElectronIpcMain(),
   getVersion = () => getElectronApp().getVersion(),
   getAllowedWebContents = () => null,
-  chooseShareOutputPath = showShareSaveDialog,
+  getShareOwner = (sender) => getElectronRuntime().BrowserWindow.fromWebContents(sender),
+  showShareSaveDialog = (owner, options) => getElectronDialog().showSaveDialog(owner, options),
+  getShareShell = () => getElectronRuntime().shell,
   rendererUrl = process.env['ELECTRON_RENDERER_URL']
 }: RegisterDesktopIpcHandlersOptions): (() => void) => {
+  let lastSavedReport: SavedReport | null = null;
+  let exporting = false;
+  let registered = true;
+  const assertCurrentShareOwner = (
+    event: IpcMainInvokeEvent,
+    owner: BrowserWindow,
+    frame: WebFrameMain
+  ): void => {
+    if (
+      !registered ||
+      owner.isDestroyed() ||
+      owner.webContents !== event.sender ||
+      assertAuthorizedSender(event, getAllowedWebContents(), rendererUrl) !== frame
+    ) {
+      throw toDesktopIpcError(undefined);
+    }
+  };
   const getAppearanceSettings = () => {
     appearanceSettings ??= new DesktopAppearanceSettingsStore(
       join(getElectronApp().getPath('userData'), DESKTOP_APPEARANCE_SETTINGS_FILE)
@@ -131,11 +170,6 @@ export const registerDesktopIpcHandlers = ({
       read: getVersion
     }
   ];
-  const shareDefinition: ShareHandlerDefinition = {
-    channel: desktopShareIpcChannels.shareExportReport,
-    responseSchema: desktopShareReportResultSchema
-  };
-
   for (const definition of definitions) {
     ipcMainTarget.handle(definition.channel, (event, ...args) => {
       try {
@@ -148,24 +182,80 @@ export const registerDesktopIpcHandlers = ({
     });
   }
 
-  ipcMainTarget.handle(shareDefinition.channel, async (event, ...args) => {
+  ipcMainTarget.handle(desktopShareIpcChannels.shareExportReport, async (event, ...args) => {
     try {
-      assertAuthorizedSender(event, getAllowedWebContents(), rendererUrl);
+      const frame = assertAuthorizedSender(event, getAllowedWebContents(), rendererUrl);
       const [request] = desktopShareIpcArgsSchema.parse(args);
-      const outputPath = await chooseShareOutputPath(request);
-      if (outputPath === null) {
-        return shareDefinition.responseSchema.parse({
-          format: request.format,
-          fileName: null,
-          bytesWritten: 0,
-          status: 'cancelled'
+      const owner = getShareOwner(event.sender);
+      if (!owner || exporting) throw toDesktopIpcError(undefined);
+      assertCurrentShareOwner(event, owner, frame);
+      exporting = true;
+      lastSavedReport = null;
+      try {
+        const filter = shareDialogFilter(request.format);
+        const { canceled, filePath } = await showShareSaveDialog(owner, {
+          title: 'TokenWatch 보고서 저장',
+          defaultPath: `tokenwatch-share.${filter.extensions[0]}`,
+          filters: [filter]
         });
+        if (canceled) {
+          return desktopShareReportResultSchema.parse({
+            format: request.format,
+            fileName: null,
+            bytesWritten: 0,
+            status: 'cancelled'
+          });
+        }
+        assertCurrentShareOwner(event, owner, frame);
+        if (!isAbsolute(filePath)) throw new ShareReportError('invalid_output_path');
+        const result = await dbLifecycle.writeShareReport(request, filePath);
+        const fileName = desktopShareReportFileNameSchema.safeParse(result.fileName);
+        const file = filter.extensions.includes(extname(filePath).slice(1).toLowerCase())
+          ? await readShareFileIdentity(filePath)
+          : null;
+        assertCurrentShareOwner(event, owner, frame);
+        const receipt = file && result.status === 'written' ? randomUUID() : undefined;
+        const response = desktopShareReportResultSchema.parse({
+          ...result,
+          fileName: fileName.data ?? null,
+          ...(receipt ? { receipt } : {})
+        });
+        if (receipt && file) lastSavedReport = { receipt, owner, frame, path: filePath, file };
+        return response;
+      } finally {
+        exporting = false;
       }
-      return shareDefinition.responseSchema.parse(
-        await dbLifecycle.writeShareReport(request, outputPath)
-      );
     } catch (error) {
       throw toShareIpcError(error);
+    }
+  });
+
+  ipcMainTarget.handle(desktopShareIpcChannels.shareAccessSavedReport, async (event, ...args) => {
+    try {
+      const frame = assertAuthorizedSender(event, getAllowedWebContents(), rendererUrl);
+      const [receipt, action] = desktopSavedReportIpcArgsSchema.parse(args);
+      const saved = lastSavedReport;
+      if (!saved || saved.receipt !== receipt || saved.frame !== frame) {
+        throw toDesktopIpcError(undefined);
+      }
+      const currentFile = await readShareFileIdentity(saved.path);
+      assertCurrentShareOwner(event, saved.owner, frame);
+      if (
+        saved !== lastSavedReport ||
+        !currentFile ||
+        currentFile.dev !== saved.file.dev ||
+        currentFile.ino !== saved.file.ino
+      ) {
+        throw toDesktopIpcError(undefined);
+      }
+      const shell = getShareShell();
+      if (action === 'reveal') {
+        shell.showItemInFolder(saved.path);
+      } else if ((await shell.openPath(saved.path)) !== '') {
+        throw toDesktopIpcError(undefined);
+      }
+    } catch (error) {
+      throw toDesktopIpcError(error);
     }
   });
 
@@ -211,10 +301,14 @@ export const registerDesktopIpcHandlers = ({
   }
 
   return () => {
+    registered = false;
+    lastSavedReport = null;
     for (const definition of definitions) {
       ipcMainTarget.removeHandler(definition.channel);
     }
-    ipcMainTarget.removeHandler(shareDefinition.channel);
+    for (const channel of Object.values(desktopShareIpcChannels)) {
+      ipcMainTarget.removeHandler(channel);
+    }
     ipcMainTarget.removeHandler(desktopAppearanceIpcChannels.getSettings);
     ipcMainTarget.removeHandler(desktopAppearanceIpcChannels.setTheme);
     for (const channel of Object.values(desktopSubscriptionIpcChannels)) {
@@ -238,18 +332,13 @@ function parseArgs(
   return [undefined];
 }
 
-async function showShareSaveDialog(request: DesktopShareReportRequest): Promise<string | null> {
-  const result = await getElectronDialog().showSaveDialog({
-    title: 'Export TokenWatch report',
-    defaultPath: defaultShareFileName(request),
-    filters: [shareDialogFilter(request.format)]
-  });
-  return result.canceled ? null : (result.filePath ?? null);
-}
-
-function defaultShareFileName(request: DesktopShareReportRequest): string {
-  const extension = request.format === 'markdown' ? 'md' : request.format;
-  return `tokenwatch-share.${extension}`;
+async function readShareFileIdentity(path: string): Promise<ShareFileIdentity | null> {
+  try {
+    const file = await lstat(path, { bigint: true });
+    return file.isFile() && (file.mode & 0o111n) === 0n ? { dev: file.dev, ino: file.ino } : null;
+  } catch {
+    return null;
+  }
 }
 
 function shareDialogFilter(format: DesktopShareReportRequest['format']) {
@@ -269,7 +358,7 @@ function assertAuthorizedSender(
   event: IpcMainInvokeEvent,
   allowedWebContents: WebContents | unknown | null,
   rendererUrl: string | undefined
-): void {
+): WebFrameMain {
   if (allowedWebContents === null || event.sender !== allowedWebContents) {
     throw new TokenWatchDesktopIpcError({
       code: 'desktop_ipc_failed',
@@ -287,6 +376,7 @@ function assertAuthorizedSender(
       message: 'error: desktop_ipc_failed'
     });
   }
+  return senderFrame;
 }
 
 export function isAllowedDesktopRendererUrl(url: string, rendererUrl: string | undefined): boolean {

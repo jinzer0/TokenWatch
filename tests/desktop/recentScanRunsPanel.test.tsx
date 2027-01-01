@@ -64,29 +64,40 @@ describe('desktop recent scan runs panel', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
-    const panel = await screen.findByLabelText('Recent scan runs panel');
-    expect(textOf(panel)).toContain('Recent scan runs');
-    expect(textOf(panel)).toContain('3 runs');
-    expect(textOf(panel)).toContain('Completed');
-    expect(textOf(panel)).toContain('Failed');
-    expect(textOf(panel)).toContain('Running');
-    expect(textOf(panel)).toContain('StartedJun 7, 2026, 11:00 UTC');
-    expect(textOf(panel)).toContain('FinishedJun 7, 2026, 11:00 UTC');
-    expect(textOf(panel)).toContain('Finishedrunning');
-    expect(textOf(panel)).toContain('Source namesafe-source-name');
-    expect(textOf(panel)).toContain('Parsercodex');
-    expect(textOf(panel)).toContain('Path kindcustom');
-    expect(textOf(panel)).toContain('Discovered4');
-    expect(textOf(panel)).toContain('Parsed3');
-    expect(textOf(panel)).toContain('Inserted2');
-    expect(textOf(panel)).toContain('Duplicate1');
-    expect(textOf(panel)).toContain('Conflict0');
-    expect(textOf(panel)).toContain('Skipped1');
-    expect(textOf(panel)).toContain('Rejected1');
-    expect(textOf(panel)).toContain('Errors1');
-    expect(textOf(panel)).toContain('Warningsprivacy_rejected');
-    expect(textOf(panel)).toContain('Error codeparser_failed');
-    expect(within(panel).queryByRole('button', { name: /scan|import/i })).toBeNull();
+    const panel = await screen.findByLabelText('최근 수집 기록');
+    expect(textOf(panel)).toContain('최근 수집 기록');
+    const recentRunsLink = screen.getByRole('link', { name: '최근 수집 기록 보기' });
+    expect(recentRunsLink.getAttribute('href')).toBe('#recent-scan-runs');
+    expect(fireEvent.click(recentRunsLink)).toBe(false);
+    expect(document.activeElement).toBe(
+      within(panel).getByRole('heading', { name: '최근 수집 기록' })
+    );
+    expect(window.location.hash).toBe('');
+    const sourceDetail = within(panel).getAllByText('safe-source-name')[0];
+    expect(sourceDetail?.closest('details')?.open).toBe(false);
+    if (sourceDetail) fireEvent.click(sourceDetail);
+    expect(sourceDetail?.closest('details')?.open).toBe(true);
+    expect(textOf(panel)).toContain('3회');
+    expect(textOf(panel)).toContain('완료');
+    expect(textOf(panel)).toContain('실패');
+    expect(textOf(panel)).toContain('수집 중');
+    expect(textOf(panel)).toContain('시작Jun 7, 2026, 11:00 UTC');
+    expect(textOf(panel)).toContain('종료Jun 7, 2026, 11:00 UTC');
+    expect(textOf(panel)).toContain('종료수집 중');
+    expect(textOf(panel)).toContain('도구 이름safe-source-name');
+    expect(textOf(panel)).toContain('파서codex');
+    expect(textOf(panel)).toContain('수집 경로 유형직접 지정');
+    expect(textOf(panel)).toContain('찾은 파일4');
+    expect(textOf(panel)).toContain('읽은 이벤트3');
+    expect(textOf(panel)).toContain('새로 저장한 이벤트2');
+    expect(textOf(panel)).toContain('중복 이벤트1');
+    expect(textOf(panel)).toContain('충돌 이벤트0');
+    expect(textOf(panel)).toContain('건너뛴 레코드1');
+    expect(textOf(panel)).toContain('거부된 레코드1');
+    expect(textOf(panel)).toContain('오류 레코드1');
+    expect(textOf(panel)).toContain('경고 코드privacy_rejected');
+    expect(textOf(panel)).toContain('오류 코드parser_failed');
+    expect(within(panel).queryByRole('button', { name: /수집 실행|가져오기/ })).toBeNull();
   });
 
   it('withholds unsafe scan labels without exposing scan action controls', async () => {
@@ -111,14 +122,14 @@ describe('desktop recent scan runs panel', () => {
     const { container } = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
-    const panel = await screen.findByLabelText('Recent scan runs panel');
+    const panel = await screen.findByLabelText('최근 수집 기록');
     expect(textOf(panel)).toContain('withheld label');
     expect(container.textContent).not.toContain(unsafePath);
     expect(container.textContent).not.toContain(unsafePrompt);
     expect(container.textContent).not.toContain(unsafeRawPath);
     expect(container.textContent).not.toContain(unsafeSql);
     expect(containsPrivacySentinel(container.textContent)).toBe(false);
-    expect(within(panel).queryByRole('button', { name: /scan|import/i })).toBeNull();
+    expect(within(panel).queryByRole('button', { name: /수집 실행|가져오기/ })).toBeNull();
   });
 
   it('renders an empty scan-run state inside populated analytics', async () => {
@@ -130,8 +141,8 @@ describe('desktop recent scan runs panel', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: '데이터 진단' }));
 
-    expect(textOf(await screen.findByLabelText('Recent scan runs panel'))).toContain(
-      'No scan runs recorded yet'
+    expect(textOf(await screen.findByLabelText('최근 수집 기록'))).toContain(
+      '아직 수집을 실행한 기록이 없습니다.'
     );
   });
 });

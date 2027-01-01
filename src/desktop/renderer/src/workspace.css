@@ -1,28 +1,8 @@
 :root {
-  --workspace-rail: 184px;
-  --workspace-plot: 155px;
-  --workspace-radius: 10px;
-  --workspace-selected: color-mix(in srgb, var(--accent) 14%, var(--inset));
-  --workspace-hover: color-mix(in srgb, var(--text) 6%, var(--surface));
-}
-
-:root[data-theme='amber-night'] {
-  --surface: #211d1c;
-  --inset: #1b1817;
-  --raised: #2c2623;
-  --header: #211d1c;
-  --text: #fff2df;
-  --muted: #cbb9ab;
-  --line: #594a42;
-  --accent: #ffbf7d;
-  --shortage: #ffd18e;
-  --secondary: #df8f70;
-  --tertiary: #af827c;
-  --track: #514140;
-}
-
-[data-choice='amber-night'] {
-  --swatch: #2c2623;
+  --workspace-rail: 175px;
+  --workspace-plot: 166px;
+  --workspace-selected: var(--accent-soft);
+  --workspace-hover: color-mix(in srgb, var(--accent) 9%, var(--surface));
 }
 
 .dashboard-frame {
@@ -34,7 +14,7 @@
 .dashboard-frame > .app-header {
   border-block-end-color: var(--line);
   flex-wrap: nowrap;
-  min-block-size: 52px;
+  min-block-size: 51px;
   padding-block: 6px;
 }
 
@@ -53,8 +33,7 @@
   border-radius: 7px;
 }
 
-.header-actions .refresh-button svg,
-.workspace-destination svg {
+.workspace-icon {
   block-size: 17px;
   flex: 0 0 17px;
   fill: none;
@@ -85,7 +64,7 @@
 .workspace-navigation {
   align-content: start;
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 
 .workspace-destination {
@@ -96,15 +75,15 @@
   color: var(--muted);
   cursor: pointer;
   display: flex;
-  gap: 9px;
+  gap: 10px;
   inline-size: 100%;
-  min-block-size: 38px;
+  min-block-size: 39px;
   padding: var(--space-1) var(--space-2);
   text-align: start;
 }
 
 .workspace-destination:nth-child(4) {
-  margin-block-start: var(--space-3);
+  margin-block-start: var(--space-4);
 }
 
 .workspace-destination:hover {
@@ -116,7 +95,7 @@
   background: var(--workspace-selected);
   border-color: color-mix(in srgb, var(--accent) 26%, transparent);
   color: var(--text);
-  font-weight: 700;
+  font-weight: 680;
 }
 
 .workspace-destination[aria-current='page'] svg {
@@ -163,7 +142,7 @@
   max-inline-size: none;
   min-inline-size: 0;
   overflow: auto;
-  padding: var(--space-5) var(--space-8) var(--space-8);
+  padding: var(--space-4) var(--space-6) var(--space-8);
   scrollbar-color: var(--line) var(--surface);
 }
 
@@ -173,10 +152,11 @@
 }
 
 .workspace-title {
-  font-size: 27px;
+  font-size: 28px;
+  font-weight: 720;
   letter-spacing: -0.03em;
   line-height: 1.2;
-  margin-block: 0 var(--space-4);
+  margin-block: 0 var(--space-3);
 }
 
 .workspace-title:focus {
@@ -184,7 +164,11 @@
 }
 
 .workspace-filter {
-  margin-block: 0 var(--space-4);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--workspace-radius);
+  margin-block: 0 var(--space-3);
+  padding: 6px 8px 6px 12px;
 }
 
 .workspace-filter-bar,
@@ -218,10 +202,9 @@
 
 .workspace-action,
 .workspace-presets button,
-.workspace-link,
-.workspace-tool-button {
+.workspace-link {
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   color: var(--text);
   cursor: pointer;
   font-size: 13px;
@@ -249,7 +232,7 @@
 .workspace-presets {
   background: var(--inset);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -286,47 +269,6 @@
   margin: 0;
 }
 
-.workspace-metrics {
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: var(--workspace-radius);
-  display: grid;
-  font-variant-numeric: tabular-nums;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-}
-
-.workspace-metrics > div {
-  min-inline-size: 0;
-  padding: var(--space-3) var(--space-4);
-}
-
-.workspace-metrics > div + div {
-  border-inline-start: 1px solid var(--line);
-}
-
-.workspace-metrics dt {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.workspace-metrics dd {
-  margin: 2px 0 0;
-}
-
-.workspace-metrics strong {
-  font-size: 26px;
-  font-weight: 720;
-  letter-spacing: -0.035em;
-  line-height: 1.16;
-  overflow-wrap: anywhere;
-}
-
-.workspace-metrics strong.workspace-metric-unknown {
-  font-size: 20px;
-}
-
 .workspace-muted,
 .workspace-chart-data > summary {
   color: var(--muted);
@@ -336,103 +278,20 @@
 .workspace-overview-grid {
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr);
-  margin-block-start: var(--space-4);
-}
-
-.workspace-trend,
-.workspace-overview-context > section,
-.workspace-top-tools,
-.workspace-notice,
-.workspace-loader {
-  background: var(--inset);
-  border: 1px solid var(--line);
-  border-radius: var(--workspace-radius);
-  min-inline-size: 0;
-  padding: var(--space-3) var(--space-4);
-}
-
-.workspace-overview-context {
-  align-content: stretch;
-  display: grid;
-  gap: var(--space-3);
-  min-inline-size: 0;
-}
-
-.workspace-overview-context > section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.workspace-overview-context .workspace-link {
-  align-self: start;
-  margin-block-start: auto;
-}
-
-.workspace-calendar-compact {
-  display: grid;
-  font-variant-numeric: tabular-nums;
-  gap: 4px;
-  margin: 0;
-}
-
-.workspace-calendar-compact div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  justify-content: space-between;
-}
-
-.workspace-calendar-compact dt {
-  color: var(--muted);
-}
-
-.workspace-calendar-compact dd {
-  font-weight: 650;
-  margin: 0;
-}
-
-.workspace-overview-context > .workspace-link {
-  margin-inline-start: var(--space-4);
-}
-
-.workspace-notice + .workspace-overview-context {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.workspace-budget-amount {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.workspace-budget-amount strong {
-  color: var(--text);
-  font-size: 19px;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1.65fr) minmax(248px, 1fr);
+  margin-block: var(--space-3);
 }
 
 .workspace-section {
   min-inline-size: 0;
 }
 
-.workspace-section h3,
-.workspace-overview-context h3 {
-  font-size: 15px;
-}
-
-.workspace-top-tools {
-  margin-block-start: var(--space-4);
-}
-
 .workspace-chart {
   display: grid;
-  gap: 0 4px;
+  gap: 0 7px;
   grid-template-columns: auto minmax(0, 1fr);
   min-width: 0;
-}
-
-.workspace-chart-units {
-  margin-block-start: var(--space-1);
 }
 
 .workspace-plot {
@@ -475,7 +334,7 @@
 }
 
 .workspace-plot .chart-line {
-  stroke-width: 2px;
+  stroke-width: 2.2px;
 }
 
 .workspace-chart-fill {
@@ -498,30 +357,6 @@
 .workspace-chart-data .chart-labels {
   max-block-size: 13rem;
   overflow: auto;
-}
-
-.workspace-link,
-.workspace-tool-button {
-  background: transparent;
-  color: var(--accent);
-  font-weight: 650;
-  padding: 0;
-  text-align: start;
-}
-
-.workspace-link:hover,
-.workspace-tool-button:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.workspace-tool-button {
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.workspace-tool-button span {
-  color: var(--accent);
 }
 
 .workspace-table {
@@ -556,33 +391,11 @@
   font-weight: 650;
 }
 
-.workspace-cost-note {
-  display: block;
-}
-
-.workspace-share {
-  align-items: center;
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-.workspace-share-track {
-  background: var(--track);
-  block-size: 4px;
-  border-radius: 4px;
-  inline-size: min(38%, 44px);
-  overflow: hidden;
-}
-
-.workspace-share-track span {
-  background: var(--accent);
-  block-size: 100%;
-  display: block;
-}
-
 .workspace-notice,
 .workspace-loader {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--workspace-radius);
   margin-block: 0 var(--space-4);
   padding: var(--space-4);
 }
@@ -636,10 +449,17 @@
   margin-block-end: var(--space-3);
 }
 
+.workspace-health > .workspace-presets button {
+  color: var(--text);
+  min-block-size: 34px;
+  padding-inline: var(--space-3);
+}
+
 .workspace-health-body {
   display: grid;
-  gap: var(--space-3);
-  margin-block-start: var(--space-3);
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  margin-block-start: var(--space-4);
 }
 
 .workspace-health-body .analytics-card {
@@ -653,19 +473,19 @@
 @media (max-width: 1000px) {
   :root {
     --workspace-rail: 154px;
-    --workspace-plot: 132px;
+    --workspace-plot: 138px;
   }
 
   .dashboard-content.workspace-content {
     padding-inline: var(--space-5);
   }
 
-  .workspace-metrics strong {
-    font-size: 22px;
+  .workspace-overview-grid {
+    gap: var(--space-3);
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 760px) {
   .workspace-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -692,10 +512,6 @@
   .workspace-overview-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .workspace-overview-context {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 430px) {
@@ -706,23 +522,196 @@
   .dashboard-content.workspace-content {
     padding-inline: var(--space-3);
   }
-
-  .workspace-share-track {
-    display: none;
-  }
-
-  .workspace-metrics > div {
-    padding-inline: var(--space-2);
-  }
-}
-
-.workspace-local-calendar {
-  background: var(--inset);
-  border: 1px solid var(--line);
-  border-radius: var(--workspace-radius);
-  padding: var(--space-3) var(--space-4);
 }
 
 .workspace-local-calendar h3 {
   margin-block-end: var(--space-1);
+}
+
+.workspace-brand {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.workspace-brand h1 {
+  font-size: 14px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+}
+
+.workspace-brand-mark {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: var(--control-radius);
+  color: var(--accent);
+  display: flex;
+  block-size: 26px;
+  inline-size: 26px;
+  justify-content: center;
+}
+
+.workspace-brand-mark .workspace-icon {
+  block-size: 16px;
+  inline-size: 16px;
+}
+
+.workspace-destination .workspace-icon:last-child:not(:first-child) {
+  block-size: 12px;
+  flex-basis: 12px;
+  inline-size: 12px;
+  margin-inline-start: auto;
+}
+
+.workspace-connection {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--workspace-radius);
+  padding: 9px;
+}
+
+.workspace-connection time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-filter-bar .workspace-action,
+.workspace-link {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.workspace-link {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 650;
+  padding: 0;
+  text-align: start;
+}
+
+.workspace-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.workspace-filter .workspace-icon,
+.workspace-link .workspace-icon {
+  block-size: 15px;
+  flex-basis: 15px;
+  inline-size: 15px;
+}
+
+.workspace-trend,
+.workspace-local-calendar {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--workspace-radius);
+  min-inline-size: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.workspace-chart-heading h3 {
+  font-size: 16px;
+  font-weight: 690;
+}
+
+.workspace-chart-readout,
+.workspace-chart-footer {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  justify-content: space-between;
+}
+
+.workspace-chart-readout {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-block-size: 27px;
+}
+
+.workspace-chart-readout p {
+  color: var(--muted);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.workspace-chart-readout strong {
+  color: var(--text);
+  font-weight: 670;
+  margin-inline-end: 3px;
+}
+
+.workspace-chart-announcement {
+  block-size: 1px;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+}
+
+.workspace-chart:focus-visible {
+  border-radius: var(--control-radius);
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.workspace-chart-cursor {
+  stroke: var(--accent);
+  opacity: 0.68;
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.workspace-plot .chart-point[data-active='true'] {
+  stroke: var(--panel);
+  stroke-width: 2;
+  r: 5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.workspace-chart-footer {
+  align-items: flex-start;
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 5px;
+  padding-block-start: 4px;
+}
+
+.workspace-chart-footer details {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.workspace-chart-footer details[open] {
+  flex-basis: 100%;
+}
+
+.workspace-chart-data > summary {
+  line-height: 30px;
+}
+
+.workspace-health > .workspace-presets {
+  background: var(--panel);
+  border-radius: var(--control-radius);
+  padding: 3px;
+}
+
+.workspace-health > .workspace-presets button {
+  min-block-size: 33px;
+  padding-inline: var(--space-3);
+}
+
+.workspace-daily-actions {
+  margin-block-end: var(--space-2);
+}
+
+@media (max-width: 470px) {
+  .workspace-chart-readout p {
+    text-align: start;
+  }
 }

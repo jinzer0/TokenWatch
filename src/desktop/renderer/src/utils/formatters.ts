@@ -1,12 +1,12 @@
 export const formatCount = (value: number | undefined): string =>
   (value ?? 0).toLocaleString('en-US');
 
-export const formatUsd = (value: number | null | undefined): string =>
+export const formatUsd = (value: number | null | undefined, maximumFractionDigits = 2): string =>
   value === null || value === undefined
     ? 'unknown'
     : value.toLocaleString('en-US', {
         currency: 'USD',
-        maximumFractionDigits: 2,
+        maximumFractionDigits,
         minimumFractionDigits: 2,
         style: 'currency'
       });

@@ -1,0 +1,278 @@
+.diagnostic-collection,
+.diagnostic-costs {
+  container-type: inline-size;
+}
+
+.diagnostic-collection .detail-status-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+}
+
+.diagnostic-collection .detail-status-copy h3 {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.diagnostic-collection .detail-actions {
+  margin-block-start: var(--space-2);
+}
+
+.diagnostic-collection .detail-actions ul {
+  gap: 0;
+}
+
+.diagnostic-collection .detail-actions li {
+  padding-block: var(--space-2);
+}
+
+.diagnostic-collection .detail-actions li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.diagnostic-collection .detail-action-title {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.diagnostic-collection .detail-actions li > p {
+  line-height: 1.5;
+  margin: 0;
+}
+
+.diagnostic-view-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-block-start: var(--space-2);
+}
+
+.diagnostic-collection .workspace-link {
+  text-decoration: none;
+}
+
+.diagnostic-collection .workspace-link:hover {
+  text-decoration: underline;
+}
+
+.diagnostic-summary {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: var(--space-3);
+}
+
+.diagnostic-summary > summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  min-block-size: 32px;
+  padding-block: 7px;
+}
+
+.diagnostic-summary > summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.diagnostic-summary > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.diagnostic-command-line {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.diagnostic-command .diagnostic-command-line > code {
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  color: var(--text);
+  flex: 1 1 15rem;
+  font-size: 12px;
+  line-height: 1.45;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  padding: 6px 8px;
+  user-select: all;
+}
+
+.diagnostic-command .workspace-action {
+  white-space: nowrap;
+}
+
+.diagnostic-command .diagnostic-command-help {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0 0 var(--space-1);
+}
+
+.diagnostic-command .diagnostic-copy-status {
+  color: var(--muted);
+  font-size: 12px;
+  margin: var(--space-1) 0 0;
+}
+
+.diagnostic-command .diagnostic-copy-status:empty {
+  margin: 0;
+}
+
+.diagnostic-cost-section {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: var(--space-4);
+  padding-block-start: var(--space-3);
+}
+
+.diagnostic-cost-caption {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: var(--space-1) 0 0;
+}
+
+.diagnostic-budget-empty {
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  margin-block-start: var(--space-3);
+  padding: var(--space-3);
+}
+
+.diagnostic-budget-empty .diagnostic-command,
+.diagnostic-budget-detail .diagnostic-command,
+.diagnostic-price-details .diagnostic-command {
+  margin-block-start: var(--space-2);
+}
+
+.diagnostic-costs h4 {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 680;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.diagnostic-costs .detail-budget {
+  padding-block-end: 0;
+}
+
+.diagnostic-costs .detail-budget-amounts {
+  gap: var(--space-2);
+}
+
+.diagnostic-costs .detail-budget-amounts > div {
+  min-inline-size: 0;
+}
+
+.diagnostic-budget-detail {
+  border-block-start: 0;
+  margin-block-start: var(--space-1);
+}
+
+.diagnostic-costs .diagnostic-budget-detail .diagnostic-fields {
+  margin-block-start: var(--space-1);
+}
+
+.diagnostic-cost-warning,
+.diagnostic-cost-warning code {
+  display: block;
+}
+
+.diagnostic-cost-warning code {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 450;
+}
+
+.diagnostic-cost-warning + .diagnostic-cost-warning {
+  margin-block-start: var(--space-1);
+}
+
+.diagnostic-costs .diagnostic-pricing-table {
+  margin-block-start: var(--space-3);
+  min-inline-size: 0;
+  table-layout: fixed;
+}
+
+.diagnostic-costs .diagnostic-pricing-table th:first-child {
+  background: transparent;
+  position: static;
+}
+
+.diagnostic-pricing-table th:nth-child(2),
+.diagnostic-pricing-table th:nth-child(3) {
+  inline-size: 23%;
+}
+
+.diagnostic-pricing-table th:last-child {
+  inline-size: 6.5rem;
+}
+
+.diagnostic-pricing-table td {
+  vertical-align: middle;
+}
+
+.diagnostic-costs .diagnostic-pricing-table :is(th, td) {
+  padding: 7px 8px;
+}
+
+.diagnostic-costs .diagnostic-pricing-table .diagnostic-price-details td {
+  background: var(--inset);
+  padding: var(--space-3);
+}
+
+.diagnostic-costs .diagnostic-price-details .diagnostic-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  margin: 0;
+}
+
+.diagnostic-cost-secondary {
+  color: var(--muted);
+  display: block;
+  font-size: 11px;
+  font-weight: 450;
+}
+
+.diagnostic-price-amount {
+  color: var(--cost, var(--text));
+  font-weight: 650;
+}
+
+.diagnostic-costs .diagnostic-pricing-toggle {
+  display: inline-block;
+  min-inline-size: 2.75rem;
+  text-align: end;
+}
+
+.diagnostic-price-next {
+  grid-column: 1 / -1;
+}
+
+@container (max-width: 34rem) {
+  .diagnostic-collection .detail-status-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .diagnostic-collection .detail-run summary {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .diagnostic-collection .detail-run summary time {
+    grid-column: 2 / -1;
+  }
+}
+
+@container (max-width: 25rem) {
+  .diagnostic-pricing-table th:last-child {
+    inline-size: 3.5rem;
+  }
+
+  .diagnostic-costs .diagnostic-pricing-table :is(th, td) {
+    padding-inline: 4px;
+  }
+}

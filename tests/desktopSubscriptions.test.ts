@@ -357,6 +357,46 @@ describe('desktop subscription service', () => {
     expect(collect).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['permission-required', 'authentication-required'],
+    ['error', 'quota-fetch-failed']
+  ] as const)(
+    'hydrates legacy discovery failures and persists %s (%s)',
+    async (availability, failure) => {
+      const { path, repository } = store();
+      repository.append({
+        provider: 'codex',
+        availability: 'not-configured',
+        failure: 'client-unavailable',
+        receivedAt: receipt,
+        windows: []
+      });
+      const receivedAt = '2026-10-06T00:01:00.000Z';
+      const collect = vi.fn<typeof collectCodexQuota>().mockResolvedValue({
+        provider: 'codex',
+        availability,
+        failure,
+        receivedAt,
+        windows: []
+      });
+      const instance = service({ repository, collectCodex: collect });
+      expect(instance.getSnapshot().providers[1]).toMatchObject({
+        failure: 'client-unavailable',
+        lastAttemptAt: receipt
+      });
+      const refreshed = await instance.refresh();
+      expect(refreshed.providers[1]).toMatchObject({
+        availability,
+        failure,
+        lastAttemptAt: receivedAt,
+        windows: []
+      });
+      instance.close();
+      const reopened = service({ repository: new SubscriptionMetadataRepository(path) });
+      expect(reopened.getSnapshot()).toEqual(refreshed);
+    }
+  );
+
   it('coalesces a live refresh, passes an abort signal, and rate limits repeated attempts', async () => {
     const { repository } = store();
     const response = deferred();

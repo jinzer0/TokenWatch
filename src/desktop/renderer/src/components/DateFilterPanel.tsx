@@ -2,6 +2,7 @@ import type { FormEvent, ReactElement } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Dashboard, DashboardFilterInput } from '../types.js';
+import { WorkspaceIcon } from './WorkspaceIcon.js';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -78,6 +79,7 @@ export const DateFilterPanel = ({
     <section className="workspace-filter" aria-label="UTC 날짜 필터">
       <div className="workspace-filter-bar">
         <p className="workspace-period-label" role="status">
+          <WorkspaceIcon name="daily" />
           <span>{rangeLabel(filters)}</span>
           <abbr title="협정 세계시">UTC</abbr>
         </p>
@@ -119,6 +121,7 @@ export const DateFilterPanel = ({
             ref={customButton}
             type="button"
           >
+            <WorkspaceIcon name="filter" />
             기간 직접 선택
           </button>
         </div>

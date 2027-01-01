@@ -14,7 +14,10 @@ import {
 import { registerDesktopIpcHandlers as registerMainHandlers } from '../../src/desktop/main/ipc.js';
 import { desktopIpcChannels, type DesktopIpcChannel } from '../../src/desktop/shared/contracts.js';
 import { desktopSubscriptionIpcChannels } from '../../src/desktop/shared/subscriptionContracts.js';
-import type { DesktopShareIpcChannel } from '../../src/desktop/shared/shareContracts.js';
+import {
+  desktopShareIpcChannels,
+  type DesktopShareIpcChannel
+} from '../../src/desktop/shared/shareContracts.js';
 import {
   desktopAppearanceIpcChannels,
   type DesktopAppearanceIpcChannel
@@ -90,7 +93,8 @@ describe('desktop IPC handlers', () => {
         desktopAppearanceIpcChannels.setTheme,
         desktopSubscriptionIpcChannels.getSnapshot,
         desktopSubscriptionIpcChannels.refresh,
-        'share:exportReport'
+        desktopShareIpcChannels.shareExportReport,
+        desktopShareIpcChannels.shareAccessSavedReport
       ].sort()
     );
 

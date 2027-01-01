@@ -265,7 +265,9 @@ describe('desktop appearance settings', () => {
 
     expect(summary().getByTitle('100,003').textContent).toBe('100k');
     expect(summary().getByTitle('10,003').textContent).toBe('10k');
-    expect(summary().getByText(/출력 999/)).toBeTruthy();
+    expect(summary().getByText('999', { selector: 'strong' }).parentElement?.textContent).toContain(
+      '출력 999'
+    );
     expect(summary().getByText('$12.34')).toBeTruthy();
     expect(summary().getByText('42')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '일별 기록' }));

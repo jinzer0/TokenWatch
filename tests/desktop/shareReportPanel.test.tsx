@@ -18,6 +18,7 @@ import {
 
 const allDates = { from: null, to: null };
 const activeDates = { from: '2026-06-01', to: '2026-06-07' };
+const receipt = '123e4567-e89b-42d3-a456-426614174000';
 const renderPanel = (
   disabled = false,
   filters: { from: string | null; to: string | null } = allDates
@@ -35,7 +36,8 @@ const saved = (format: DesktopShareReportResult['format']): DesktopShareReportRe
   format,
   fileName: `tokenwatch-share.${format === 'markdown' ? 'md' : format}`,
   bytesWritten: 4096,
-  status: 'written'
+  status: 'written',
+  receipt
 });
 const mockSuccessfulExport = () => {
   const exportReport = vi.fn(async (request: DesktopShareReportRequestInput) =>
@@ -187,6 +189,7 @@ describe('desktop share report panel', () => {
 
     await waitFor(() => expect(statusText()).toContain('저장을 취소했습니다.'));
     expect(screen.getByRole('radio', { name: 'PNG' })).toHaveProperty('checked', true);
+    expect(screen.queryByRole('button', { name: '파일 열기' })).toBeNull();
     save();
 
     await waitFor(() => expect(statusText()).toContain('보고서를 저장했습니다.'));
@@ -223,6 +226,46 @@ describe('desktop share report panel', () => {
     expect(exportReport).toHaveBeenNthCalledWith(2, request);
   });
 
+  it('puts keyboard focus on the saved file action and accesses it only when requested', async () => {
+    const exportReport = vi.fn(async () => saved('markdown'));
+    const accessSavedReport = vi.fn(async () => undefined);
+    installTokenwatchApi({ exportReport, accessSavedReport });
+    const { container } = renderPanel();
+    expect(screen.queryByRole('button', { name: '파일 열기' })).toBeNull();
+    screen.getByRole('button', { name: '파일로 저장' }).focus();
+    save();
+
+    const open = await screen.findByRole('button', { name: '파일 열기' });
+    expect(document.activeElement).toBe(open);
+    expect(statusText()).toContain('tokenwatch-share.md · Markdown · 4,096바이트');
+    expect(container.textContent).not.toContain(receipt);
+    expect(accessSavedReport).not.toHaveBeenCalled();
+    fireEvent.click(open);
+    await waitFor(() => expect(open).toHaveProperty('textContent', '파일 열기'));
+    expect(accessSavedReport).toHaveBeenCalledExactlyOnceWith(receipt, 'open');
+    expect(exportReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the success message and offers folder access if opening fails', async () => {
+    const accessSavedReport = vi
+      .fn(async () => undefined)
+      .mockRejectedValueOnce(new Error(`failed ${unsafePath}`));
+    installTokenwatchApi({ exportReport: vi.fn(async () => saved('markdown')), accessSavedReport });
+    const { container } = renderPanel();
+    save();
+    fireEvent.click(await screen.findByRole('button', { name: '파일 열기' }));
+
+    await waitFor(() => expect(statusText()).toContain('파일을 열 수 없습니다.'));
+    expect(statusText()).toContain('보고서를 저장했습니다.');
+    assertDomTextPrivacy(container.textContent ?? '');
+    fireEvent.click(screen.getByRole('button', { name: '폴더에서 보기' }));
+    await waitFor(() => expect(statusText()).not.toContain('파일을 열 수 없습니다.'));
+    expect(accessSavedReport.mock.calls).toEqual([
+      [receipt, 'open'],
+      [receipt, 'reveal']
+    ]);
+  });
+
   it('disables the options and save action while refreshing or saving', async () => {
     const pendingExport = createDeferred<DesktopShareReportResult>();
     const exportReport = vi.fn(() => pendingExport.promise);
@@ -242,7 +285,16 @@ describe('desktop share report panel', () => {
     for (const radio of screen.getAllByRole('radio')) expect(radio.matches(':disabled')).toBe(true);
     expect(statusText()).toContain('저장 창에서 파일 이름과 위치를 선택하세요.');
 
+    const unavailable = '현재 사용량 데이터를 확인한 뒤 파일을 저장할 수 있습니다.';
+    rerender(<ShareReportPanel disabled disabledReason={unavailable} filters={allDates} />);
+    expect(statusText()).toContain('저장 창에서 파일 이름과 위치를 선택하세요.');
+
     pendingExport.resolve(saved('png'));
+    await waitFor(() => expect(statusText()).toContain('4,096바이트'));
+    expect(screen.getByText(unavailable)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '파일로 저장' })).toHaveProperty('disabled', true);
+
+    rerender(<ShareReportPanel disabled={false} filters={allDates} />);
     await waitFor(() => expect(statusText()).toContain('4,096바이트'));
     expect(screen.getByRole('button', { name: '파일로 저장' })).toHaveProperty('disabled', false);
     expect(exportReport).toHaveBeenCalledTimes(1);

@@ -105,7 +105,7 @@ describe('subscription dashboard', () => {
       await settle();
       expect(screen.getByRole('button', { name: `Codex ${label}` })).toBeTruthy();
       expect(codex().getByText(message)).toBeTruthy();
-      expect(codex().queryByRole('progressbar')).toBeNull();
+      expect(codex().queryByRole('meter')).toBeNull();
       expect(codex().queryByText(/% 남음|지난 조회/)).toBeNull();
       expect(codex().queryByText(/^리셋/)).toBeNull();
     }
@@ -124,12 +124,16 @@ describe('subscription dashboard', () => {
     expect(codexButton.getAttribute('aria-controls')).toBe('subscription-detail');
     expect(providers.queryByText('80% 남음')).toBeNull();
     expect(screen.getAllByText('80% 남음')).toHaveLength(1);
+    expect(codex().getByRole('heading', { name: 'Codex' })).toBeTruthy();
+    expect(codex().getByText('조회 가능')).toBeTruthy();
 
     fireEvent.click(claudeButton);
     expect(claudeButton.getAttribute('aria-pressed')).toBe('true');
     expect(codexButton.getAttribute('aria-pressed')).toBe('false');
     expect(screen.queryByRole('region', { name: 'Codex 구독 상세' })).toBeNull();
     const claude = within(screen.getByRole('region', { name: 'Claude 구독 상세' }));
+    expect(claude.getByRole('heading', { name: 'Claude' })).toBeTruthy();
+    expect(claude.getByText('설정 필요')).toBeTruthy();
     expect(
       claude.getByText(
         'Claude Code의 공식 상태줄 입력을 TokenWatch CLI로 기록하면 한도를 확인할 수 있습니다'
@@ -174,9 +178,12 @@ describe('subscription dashboard', () => {
     expect(codex().getByText('리셋 시각 미확인')).toBeTruthy();
     expect(
       codex()
-        .getAllByRole('progressbar')
+        .getAllByRole('meter')
         .map((bar) => bar.getAttribute('value'))
     ).toEqual(['0', String(100 - 67.1)]);
+    expect(
+      codex().getByRole('meter', { name: '5시간 남은 한도' }).getAttribute('aria-valuetext')
+    ).toBe('0% 남음');
     expect(codex().getAllByLabelText(/^리셋 /)[0]?.textContent).toContain('2시간 후');
     expect(
       codex()
@@ -199,7 +206,7 @@ describe('subscription dashboard', () => {
     await settle();
     expect(codex().getByText('리셋 후 갱신 대기')).toBeTruthy();
     expect(codex().queryByText('80% 남음')).toBeNull();
-    expect(codex().queryByRole('progressbar')).toBeNull();
+    expect(codex().queryByRole('meter')).toBeNull();
     expect(codex().getAllByText('한도 확인 필요')).toHaveLength(2);
   });
 
@@ -219,7 +226,16 @@ describe('subscription dashboard', () => {
     expect(codex().getByText('조회 시간 초과')).toBeTruthy();
     expect(codex().getByText('지난 조회')).toBeTruthy();
     expect(codex().getByText('80% 남음')).toBeTruthy();
-    expect(codex().getByText(/원본 관측 있음/)).toBeTruthy();
+    expect(
+      codex()
+        .getByText(/^원본 관측/)
+        .getAttribute('datetime')
+    ).toBe(NOW);
+    expect(
+      codex()
+        .getByText(/^마지막 조회 시도/)
+        .getAttribute('datetime')
+    ).toBe(NOW);
     expect(codex().queryByText(/최근 확인 메타데이터/)).toBeNull();
     expect(screen.getByText('구독 기록 저장 불가')).toBeTruthy();
   });
@@ -247,7 +263,7 @@ describe('subscription dashboard', () => {
     await settle();
     expect(screen.getByRole('status').textContent).toBe('구독 조회 실패');
     expect(codex().getByText('Codex 한도 갱신으로 다시 확인할 수 있습니다')).toBeTruthy();
-    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByRole('meter')).toBeNull();
     expect(document.body.textContent).not.toMatch(/SENTINEL|0%/);
     fireEvent.click(screen.getByRole('button', { name: 'Codex 한도 갱신' }));
     await settle();
@@ -266,9 +282,63 @@ describe('subscription dashboard', () => {
     await settle();
     expect(screen.getByRole('button', { name: 'Codex 권한 필요' })).toBeTruthy();
     expect(codex().getByText('현재 계정으로 구독 한도를 조회할 권한이 없습니다')).toBeTruthy();
-    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByRole('meter')).toBeNull();
     expect(document.body.textContent).not.toMatch(/로그인|설치|0%/);
   });
+
+  it.each([
+    [
+      'not-configured',
+      'client-unavailable',
+      'CLI 설치 확인',
+      '실행 가능한 Codex CLI를 찾지 못했습니다',
+      'codex --version'
+    ],
+    [
+      'permission-required',
+      'authentication-required',
+      'ChatGPT 로그인 필요',
+      'Codex 구독 한도 조회에는 ChatGPT 로그인이 필요합니다',
+      'codex login status'
+    ],
+    [
+      'error',
+      'quota-fetch-failed',
+      '조회 실패',
+      'Codex에 로그인했지만 구독 한도를 가져오지 못했습니다',
+      '네트워크 연결을 확인하고 잠시 후 Codex 한도를 다시 갱신하세요.'
+    ]
+  ] as const)(
+    'guides recovery for %s (%s) after a refresh',
+    async (availability, failure, label, message, action) => {
+      const initial = snapshot([]);
+      initial.providers[1] = card('codex', {
+        availability: 'not-configured',
+        failure: 'client-unavailable'
+      });
+      const refreshed = snapshot([]);
+      refreshed.providers[1] = card('codex', {
+        availability,
+        failure,
+        lastAttemptAt: NOW
+      });
+      const api = install({
+        getSnapshot: vi.fn(async () => initial),
+        refresh: vi.fn(async () => refreshed)
+      });
+      render(<SubscriptionDashboard />);
+      await settle();
+      expect(screen.getByRole('button', { name: 'Codex 조회 전' })).toBeTruthy();
+      expect(api.refresh).not.toHaveBeenCalled();
+      expect(codex().queryByText('codex --version')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Codex 한도 갱신' }));
+      await settle();
+      expect(screen.getByRole('button', { name: `Codex ${label}` })).toBeTruthy();
+      expect(codex().getByText(message)).toBeTruthy();
+      expect(codex().getByText(action)).toBeTruthy();
+      expect(codex().queryByRole('meter')).toBeNull();
+    }
+  );
 
   it('keeps provider selection and prior snapshot after a sanitized refresh error', async () => {
     const api = install({

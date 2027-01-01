@@ -20,7 +20,10 @@ import {
 } from './shared/appearanceContracts.js';
 import { toDesktopIpcError } from './shared/ipcErrors.js';
 import {
+  desktopSavedReportIpcArgsSchema,
   desktopShareIpcChannels,
+  desktopShareReportResultSchema,
+  type DesktopSavedReportAction,
   type DesktopShareReportRequestInput,
   type DesktopShareReportResult
 } from './shared/shareContracts.js';
@@ -50,10 +53,21 @@ const invokeShareExport = async (
   request: DesktopShareReportRequestInput
 ): Promise<DesktopShareReportResult> => {
   try {
-    return (await ipcRenderer.invoke(
-      desktopShareIpcChannels.shareExportReport,
-      request
-    )) as DesktopShareReportResult;
+    return desktopShareReportResultSchema.parse(
+      await ipcRenderer.invoke(desktopShareIpcChannels.shareExportReport, request)
+    );
+  } catch (error) {
+    throw toDesktopIpcError(error);
+  }
+};
+
+const accessSavedReport = async (
+  receipt: string,
+  action: DesktopSavedReportAction
+): Promise<void> => {
+  try {
+    const args = desktopSavedReportIpcArgsSchema.parse([receipt, action]);
+    await ipcRenderer.invoke(desktopShareIpcChannels.shareAccessSavedReport, ...args);
   } catch (error) {
     throw toDesktopIpcError(error);
   }
@@ -100,7 +114,8 @@ const tokenwatchApi: TokenWatchDesktopApi = Object.freeze({
     getVersion: () => invokeNoArgs<string>(desktopIpcChannels.appGetVersion)
   }),
   share: Object.freeze({
-    exportReport: (request: DesktopShareReportRequestInput) => invokeShareExport(request)
+    exportReport: invokeShareExport,
+    accessSavedReport
   })
 });
 

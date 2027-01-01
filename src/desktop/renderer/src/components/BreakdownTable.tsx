@@ -52,11 +52,17 @@ export const BreakdownTable = ({
                   onClick={() => onSort(column.key)}
                 >
                   <span>{column.label}</span>
-                  {active ? (
-                    <svg aria-hidden="true" viewBox="0 0 12 12">
-                      <path d={sort.direction === 'asc' ? 'm3 7 3-3 3 3' : 'm3 5 3 3 3-3'} />
-                    </svg>
-                  ) : null}
+                  <svg aria-hidden="true" viewBox="0 0 12 12">
+                    <path
+                      d={
+                        active
+                          ? sort.direction === 'asc'
+                            ? 'M6 9V3m-3 3 3-3 3 3'
+                            : 'M6 3v6m-3-3 3 3 3-3'
+                          : 'm4 4 2-2 2 2m-4 4 2 2 2-2'
+                      }
+                    />
+                  </svg>
                 </button>
               </th>
             );
@@ -87,11 +93,11 @@ export const BreakdownTable = ({
                   {label}
                 </button>
               </th>
-              <td>
+              <td className="usage-data-tokens">
                 <TokenCount value={row.totalTokens} />
               </td>
-              <td>{formatCount(row.events)}</td>
-              <td>
+              <td className="usage-data-events">{formatCount(row.events)}</td>
+              <td className="usage-data-cost">
                 {row.knownEstimatedCostUsd === null ? (
                   <span className="usage-cost-state">가격 미확인</span>
                 ) : (
